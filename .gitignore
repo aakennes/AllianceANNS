@@ -1,4 +1,7 @@
 build/
+!include/build/
+!src/tools/build/
+!src/test/build/
 build_prof/
 .cache/
 compile_commands.json
