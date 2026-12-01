@@ -25,8 +25,7 @@ with BUILD_TESTING=ON. The lower-level disk_build_common.sh and
 disk_search_common.sh helpers retain their separately tested CLI contracts;
 they are not aliases for the JSON workflow.
 
-The lower-level shell helpers support only `block_bnf` or `identity`, with 32
-iterations by default and the fixed BlockBNF margin of 1. Layout export and
+The lower-level shell helpers use `affinitymargo`. Layout export and
 static-cache preparation are separate calls. `--skip_search` still prepares a
 requested nonzero static cache, including per-selectivity landing statistics,
 without running vector queries or reading ground truth. Automatic layout reuse

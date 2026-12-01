@@ -56,7 +56,7 @@ contracts include:
 | `test_cache_contract` | FIFO/LRU operations against an independent model, sparse/dense/empty clear and zero/nonzero reconfiguration |
 | `test_io_handler_failure`, `test_io_operation_lifetime` | Partial submission/read/allocation/distance failures, draining before release and successful reuse |
 | `test_mixed_pages`, `test_variable_pages`, `test_ml_only` | Actual page geometry, standalone layout loading, exact results and logical I/O |
-| `test_shuffle_contract`, `test_layout_export` | Identity/BlockBNF, deterministic order across scoring workers/batches, independent edge-span oracle and exported mappings |
+| `test_shuffle_contract`, `test_layout_export` | MARGO, deterministic order across adjacency readers, independent edge-span oracle and exported mappings |
 
 Use a filesystem supporting O_DIRECT for storage tests. Generic seeded-threshold
 scheduler tests remain valid independently of the retired inline-rerank path.

@@ -5,7 +5,6 @@
 #include "shuffle/stages/artifacts.hpp"
 #include "shuffle/stages/verify.hpp"
 #include "shuffle/memory/runtime.hpp"
-#include "shuffle/memory/storage_plan.hpp"
 #include "storage/disk_metadata.hpp"
 #include <chrono>
 #include <filesystem>
@@ -59,9 +58,8 @@ int Run(const Options &options) {
       params.memory_limit_bytes = limit;
     }
     std::cout << "method=" << alliance::ShuffleMethodName(options.method)
-              << " iterations=" << options.ordering.max_iterations << " fixed_margin=1"
+              << " nlist=" << options.ordering.nlist
               << " shuffle_threads=" << options.ordering.threads
-              << " affinity_batch_size=" << options.ordering.affinity_batch_size
               << " storage=" << alliance::ShuffleStorageName(options.ordering.storage)
               << " diagnostics=" << levels.collect_diagnostics << '\n';
 
@@ -108,7 +106,7 @@ int Run(const Options &options) {
     // Fixed-name graph/layout/meta are durable before the completion receipt
     // becomes visible. Existing output files are never replaced.
     artifacts.Commit(nodes, dimensions, level_count, version, options.ordering.block_size,
-                     vector_page);
+                     vector_page, options.ordering.nlist);
     std::cout << "Shuffle complete in "
               << std::chrono::duration<double>(Clock::now() - start).count()
               << " seconds; receipt=" << options.output << ".completion.json\n";

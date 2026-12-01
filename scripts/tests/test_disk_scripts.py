@@ -32,17 +32,17 @@ class DiskScripts(unittest.TestCase):
 
     def test_shuffle_defaults_and_retired_controls(self):
         rows = self.search('arxiv', '--dry_run',
-                         '--skip_search', '--methods', 'block_bnf,identity', all_commands=True)
-        self.assertEqual(len(rows), 2)
+                         '--skip_search', '--methods', 'affinitymargo', all_commands=True)
+        self.assertEqual(len(rows), 1)
         for row in rows:
-            self.assertEqual(row[row.index('--max_iterations') + 1], '32')
+            self.assertIn('--cids', row)
             self.assertNotIn('--move_margin', row)
             self.assertNotIn('--min_colocatable_for_bnf', row)
             self.assertNotIn('--static_cache_budget', row)
             self.assertNotIn('--static_landing_file', row)
         for args in [('--move_margin', '1'), ('--min_colocatable_for_bnf', '0')]:
             self.search('arxiv', '--dry_run', *args, exit=2)
-        for method in ['affinity_bnf', 'weight_sorted', 'in_weight_sorted', 'bfs_pack', 'unknown']:
+        for method in ['block_bnf', 'affinity_bnf', 'weight_sorted', 'in_weight_sorted', 'bfs_pack', 'unknown']:
             self.search('arxiv', '--dry_run', '--methods', method, exit=2)
 
     def test_skip_search_still_prepares_caches(self):
@@ -63,9 +63,9 @@ class DiskScripts(unittest.TestCase):
             root = Path(directory)
             source, meta = root/'source.bin', root/'meta.bin'
             source.touch(); meta.touch()
-            graph = root/'source_ml_o2_k2m2_block_bnf_graph.bin'
+            graph = root/'source_ml_o2_k2m2_affinitymargo_graph.bin'
             layout = Path(str(graph) + '.layout')
-            exported_meta = root/'source_ml_o2_k2m2_block_bnf_meta.bin'
+            exported_meta = root/'source_ml_o2_k2m2_affinitymargo_meta.bin'
             for p in [graph, layout, exported_meta]: p.write_bytes(b'fixture')
             args = ('--graph_file', str(source), '--meta_file', str(meta), '--skip_search', '--out_dir', directory)
             self.search('arxiv', *args, exit=2)

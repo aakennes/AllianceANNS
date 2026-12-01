@@ -210,15 +210,16 @@ void ShuffleArtifacts::Fail(const std::string &reason) noexcept {
 }
 
 void ShuffleArtifacts::Commit(size_t nodes, size_t dimensions, size_t levels, uint64_t version,
-                              size_t neighbor_page, size_t vector_page) {
+                              size_t neighbor_page, size_t vector_page, size_t nlist) {
   for (const auto &[path, expected] : inputs_)
     if (!Same(Identity(path), expected))
       throw std::runtime_error("shuffle input changed: " + path.string());
   std::ostringstream json;
   json << "{\"status\":\"complete\",\"protocol_version\":1,\"ml_only\":true,\"nodes\":" << nodes
-       << ",\"dimensions\":" << dimensions << ",\"levels\":" << levels
-       << ",\"layout_version\":" << version << ",\"neighbor_page_bytes\":" << neighbor_page
-       << ",\"vector_page_bytes\":" << vector_page << ",\"files\":[";
+       << ",\"method\":\"affinitymargo\",\"nlist\":" << nlist << ",\"dimensions\":" << dimensions
+       << ",\"levels\":" << levels << ",\"layout_version\":" << version
+       << ",\"neighbor_page_bytes\":" << neighbor_page << ",\"vector_page_bytes\":" << vector_page
+       << ",\"files\":[";
   bool first = true;
   for (auto &file : files_) {
     Sync(file.temporary);

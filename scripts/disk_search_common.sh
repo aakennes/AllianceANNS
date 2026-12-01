@@ -21,8 +21,8 @@ MODEL_DIR=$ROOT_DIR/build/_p3; OUT_DIR=$ROOT_DIR/build/_p3
 GRAPH_FILE=; META_FILE=; QUERY_VEC=; QUERY_RNG=; GT_FILE=; TAG=
 ML_GRAPH_FILE=; ML_META_FILE=; SEARCH_CENTROIDS=; SEARCH_CIDS=
 K=25; ML_LEVELS=2,2; ML_CACHE_BYTES=47185920; ML_CACHE_POLICY=fifo
-BEAM_WIDTH=8; SHUFFLE_METHOD=block_bnf; METHODS=; SHUFFLE_O=2
-BLOCK_SIZE=4096; MAX_ITERATIONS=32
+BEAM_WIDTH=8; SHUFFLE_METHOD=affinitymargo; METHODS=; SHUFFLE_O=2
+BLOCK_SIZE=4096
 STATIC_CACHE_BUDGET=0; SHUFFLE_MEM_GB=0
 STATIC_LANDING_FILE=
 STATIC_CACHE_USE_LANDING=false; STATIC_MODE_EXPLICIT=false
@@ -85,8 +85,8 @@ Search: --efs N or N,N,... --selectivities 1,4,7,10 (SIFT default: all four)
   --fixed_ml_cache  Allocate the whole --ml_cache_bytes budget. By default a
     per-query cache is grown to the working set instead (same hit rate, far
     less memory), because nothing survives the between-query Clear() anyway.
-Layout: --ml_levels 2,2 --shuffle_o 2 --shuffle_method block_bnf
-  --methods block_bnf,identity --beam_width N --ml_cache_bytes N
+Layout: --ml_levels 2,2 --shuffle_o 2 --shuffle_method affinitymargo
+  --methods affinitymargo --beam_width N --ml_cache_bytes N
   --ml_cache_policy fifo|lru --static_cache_budget N --shuffle_mem_gb N
   --static_cache_use_landing true|false (default false)
     true: validate/reuse or generate a histogram for each query range BEFORE
@@ -96,7 +96,7 @@ Layout: --ml_levels 2,2 --shuffle_o 2 --shuffle_method block_bnf
   --static_landing_query_rng FILE  Optional independent training ranges.
   --static_landing_file FILE  Optional existing/combined training histogram.
     For backward compatibility this implies true unless the boolean is explicit.
-  --block_size N --max_iterations N (default 32; BlockBNF uses fixed margin 1)
+  --block_size N (neighbor page size)
   --skip_shuffle --skip_search --dry_run --help
 Automatic reuse requires a matching complete GRAPH.completion.json receipt.
 Use --skip_shuffle for an explicitly supplied legacy layout without a receipt.
@@ -124,15 +124,15 @@ while (($#)); do
     --no_summary) SUMMARY=false; shift ;;
     --fixed_ml_cache) ML_CACHE_AUTO=0; shift ;;
     --min_colocatable_for_bnf|--move_margin)
-      die "retired shuffle tuning: $1; BlockBNF uses fixed margin 1" ;;
+      die "retired shuffle tuning: $1" ;;
     --static_cache_use_landing)
       (($# >= 2)) || die "missing value for $1"
       STATIC_CACHE_USE_LANDING=$2; STATIC_MODE_EXPLICIT=true; shift 2 ;;
     --rerank_efs_factor)
-      # Kept for old experiment commands; no state or range constraint remains.
+      # Accept and discard the compatibility argument.
       (($# >= 2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       shift 2 ;;
-    --data_root|--model_dir|--graph_file|--meta_file|--query_vec|--query_rng|--gt_file|--out_dir|--tag|--ml_graph_file|--ml_meta_file|--search_centroids|--search_cids|--search_nc|--efs|--selectivities|--query_limit|--rabitq_bits|--k|--space|--cpu|--threads|--io_budget_total|--ml_cache_total_bytes|--memory_budget_bytes|--filter_mode|--prefilter_threshold|--prefilter_rerank|--rerank_num|--rerank_factor|--rerank_float_refine|--rerank_batch_blocks|--ml_levels|--shuffle_o|--shuffle_method|--methods|--beam_width|--ml_cache_bytes|--ml_cache_policy|--static_cache_budget|--shuffle_mem_gb|--block_size|--max_iterations|--rerank_beam_width|--static_landing_file|--static_landing_query_rng|--static_cache_dir|--inputs_dir|--entry_sampling|--navigation_file|--navigation_ef|--navigation_budget|--navigation_count)
+    --data_root|--model_dir|--graph_file|--meta_file|--query_vec|--query_rng|--gt_file|--out_dir|--tag|--ml_graph_file|--ml_meta_file|--search_centroids|--search_cids|--search_nc|--efs|--selectivities|--query_limit|--rabitq_bits|--k|--space|--cpu|--threads|--io_budget_total|--ml_cache_total_bytes|--memory_budget_bytes|--filter_mode|--prefilter_threshold|--prefilter_rerank|--rerank_num|--rerank_factor|--rerank_float_refine|--rerank_batch_blocks|--ml_levels|--shuffle_o|--shuffle_method|--methods|--beam_width|--ml_cache_bytes|--ml_cache_policy|--static_cache_budget|--shuffle_mem_gb|--block_size|--rerank_beam_width|--static_landing_file|--static_landing_query_rng|--static_cache_dir|--inputs_dir|--entry_sampling|--navigation_file|--navigation_ef|--navigation_budget|--navigation_count)
       (($# >= 2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       key=${1#--}; printf -v "${key^^}" '%s' "$2"; shift 2 ;;
     *) die "unknown option: $1" ;;
@@ -149,7 +149,7 @@ SEARCH_CIDS=${SEARCH_CIDS:-$DATA_ROOT/Centroids/$CENTROID_NAME.cids${SEARCH_NC}.
 METHODS=${METHODS:-$SHUFFLE_METHOD}
 IFS=, read -ra METHOD_LIST <<< "$METHODS"
 for method in "${METHOD_LIST[@]}"; do
-  case $method in block_bnf|identity) ;; *) die "retired or unknown shuffle method: $method";; esac
+  case $method in affinitymargo) ;; *) die "retired or unknown shuffle method: $method";; esac
 done
 case $RABITQ_BITS in 1|2|3|4|8) ;; *) die 'bits must be 1,2,3,4,8';; esac
 case $FILTER_MODE in auto|graph|prefilter|legacy) ;; *) die 'invalid filter_mode';; esac
@@ -252,7 +252,7 @@ for method in "${METHOD_LIST[@]}"; do
     # Search-time caches are prepared per selectivity, separately from layout.
     shuffle_args=(--graph_file "$GRAPH_FILE" --meta_file "$META_FILE" --out_graph_file "$ml_graph" --out_meta_file "$ml_meta"
       --method "$method" --multi_level --shuffle_o "$SHUFFLE_O" --level_k "$LEVEL_K" --level_m "$LEVEL_M"
-      --block_size "$BLOCK_SIZE" --max_iterations "$MAX_ITERATIONS"
+      --block_size "$BLOCK_SIZE" --cids "$SEARCH_CIDS"
       --shuffle_mem_gb "$SHUFFLE_MEM_GB" --space "$SPACE")
     run "$RUN_DIR/${method}_shuffle.log" ${PIN[@]+"${PIN[@]}"} "$BIN_DIR/alliance_shuffle_disk" "${shuffle_args[@]}"
     if ! $DRY_RUN; then
@@ -302,9 +302,8 @@ for method in "${METHOD_LIST[@]}"; do
       if [[ $RERANK_POLICY != fixed || -n $RERANK_FACTOR ]]; then
         r=0  # Keep the factor symbolic; the query API applies it to k.
       elif [[ $r == heuristic ]]; then
-        # Historical Arxiv heuristic, independent of ef. Saturation is workload
-        # dependent: Deep10M can need a larger factor even with 3-bit codes.
-        # An explicit --rerank_factor selects a calibrated workload policy.
+        # The heuristic derives the rerank count from bit width and k.
+        # An explicit --rerank_factor overrides it.
         case $RABITQ_BITS in
           1) c=16 ;;
           2) c=4 ;;

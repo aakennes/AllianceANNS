@@ -10,6 +10,7 @@
 #include <map>
 #include <unistd.h>
 
+#include "support/identity_layout.hpp"
 using namespace alliance;
 using Index = AllianceIndexDisk<int, float>;
 namespace fs = std::filesystem;
@@ -186,11 +187,10 @@ static void Case(const fs::path &root, size_t dim, size_t vector_page) {
     config.block_size = 4096;
     config.vector_block_size = vector_page;
     config.level_config = MultiLevelConfig{1, 1, 2, {}};
-    config.method = ShuffleMethod::Identity;
     const auto bare = sidecar + ".bare";
     config.out_graph_path = ml;
     config.out_meta_path = bare;
-    ExportMultiLevelLayout(&build, config);
+    identity_fixture::ExportIdentity(build, config);
     build.PrepareStaticCacheSidecars(ml, bare, {{sidecar, 4096}});
     // Legacy edge-only layout is a negative reader fixture, not a writer mode.
     fs::copy_file(ml, edge_only);

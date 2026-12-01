@@ -16,6 +16,7 @@
 #include <omp.h>
 #include <unistd.h>
 
+#include "support/identity_layout.hpp"
 using namespace alliance;
 using Index = AllianceIndexDisk<int, float>;
 namespace fs = std::filesystem;
@@ -297,10 +298,9 @@ int main(int argc, char **argv) {
     LayoutExportConfig cfg;
     cfg.block_size = 4096;
     cfg.level_config = MultiLevelConfig{1, 1, 2, {}};
-    cfg.method = ShuffleMethod::Identity;
     cfg.out_graph_path = ml;
     cfg.out_meta_path = ml + ".meta";
-    ExportMultiLevelLayout(&idx, cfg);
+    identity_fixture::ExportIdentity(idx, cfg);
     idx.LoadMultiLevelLayout(ml, ml + ".meta", 1024 * 1024, DynamicBlockCache::EvictPolicy::FIFO);
     idx.per_query_cache_ = true;
     DiskSearchContext ctx(32, graph, ml);

@@ -222,7 +222,7 @@ def run(args, root):
     shuffle_metadata = graph.parent / "shuffle.meta"
     execute([args.shuffle, "--graph_file", graph, "--meta_file", meta,
              "--out_graph_file", ml, "--out_meta_file", shuffle_metadata, "--multi_level",
-             "--method", "identity", "--shuffle_o", 2, "--block_size", 4096])
+             "--method", "affinitymargo", "--nlist", "1", "--shuffle_o", 2, "--block_size", 4096])
     execute([args.verifier, "--graph", graph, "--meta", meta, "--ml-graph", ml,
              "--layout", layout, "--base", root / "base", "--format", "fvecs",
              "--attrs", root / "attrs", "--space", "l2"])

@@ -236,7 +236,10 @@ int main() {
   LayoutExportConfig config;
   config.block_size = 4096;
   config.level_config = MultiLevelConfig{2, 1, 2, {}};
-  config.method = ShuffleMethod::BlockBNF;
+  config.level_config.per_level_params.resize(32);
+  for (auto &p : config.level_config.per_level_params)
+    p.nlist = 1;
+  config.method = ShuffleMethod::AffinityMargo;
   config.out_graph_path = out_graph;
   config.out_meta_path = out_meta;
   auto export_result = ExportMultiLevelLayout(&idx, config);
@@ -303,7 +306,7 @@ int main() {
 
   // Full-range filter: never excludes a candidate, so every node's expansion
   // stays within one layer/level. Mainly exercises same-level block dedup
-  // (BNF co-locates multiple candidates' records in the same physical block).
+  // (the layout co-locates multiple candidates' records in the same physical block).
   auto pipeline_full = RunQueriesPipeline(idx, ml_ctx, queries, nq, d, efs, k, static_cast<int>(n));
   double pipeline_full_recall = Recall(baseline, pipeline_full);
   bool pipeline_full_ok = pipeline_full_recall >= kPipelineRecallThreshold;
@@ -833,7 +836,8 @@ int main() {
     const auto navigation_path = tmp_dir + "/test_ml_search_navigation.bin";
     test_support::WriteLegacyNavigation(navigation_path, navigation);
     idx.LoadNavigation(navigation_path);
-    check_policy(idx.HasNavigation() && idx.NavigationBytes() > 0 && idx.guided_entries_.Bytes() == 0,
+    check_policy(idx.HasNavigation() && idx.NavigationBytes() > 0 &&
+                     idx.guided_entries_.Bytes() == 0,
                  "loading RAM navigation must release guided directory");
     bool mixed_entries_rejected = false;
     try {
@@ -856,8 +860,8 @@ int main() {
     attr_range<int> nav_range{100, 1000};
     for (size_t query = 0; query < 2; ++query) {
       const auto *vector = queries.data() + query * d;
-      const auto result = idx.searchKNNMultiLevelPipeline(
-          const_cast<float *>(vector), 40, k, nav_range, &ml_ctx);
+      const auto result =
+          idx.searchKNNMultiLevelPipeline(const_cast<float *>(vector), 40, k, nav_range, &ml_ctx);
       std::unordered_set<label_t> labels;
       check_policy(result.size() == k, "navigation search must return full top-k");
       for (const auto &[distance, label] : result) {
@@ -875,19 +879,22 @@ int main() {
     check_policy(idx.metric_navigation_queries_ == before_nav + 2 &&
                      idx.metric_navigation_scores_ > before_scores &&
                      idx.metric_navigation_scores_ <= before_scores + 512 &&
-                     idx.metric_ml_entry_estimates_ == before_guided && idx.guided_entries_.Bytes() == 0,
+                     idx.metric_ml_entry_estimates_ == before_guided &&
+                     idx.guided_entries_.Bytes() == 0,
                  "pipeline must use only bounded RAM navigation entries");
     idx.PrepareSearchCIDs();
     check_policy(!idx.HasNavigation(), "CID refresh must invalidate RAM navigation");
     idx.LoadNavigation(navigation_path);
     idx.InitRaBitQ(centroids_path, cids_path, "l2");
-    check_policy(!idx.HasNavigation(), "quantization initialization must invalidate RAM navigation");
+    check_policy(!idx.HasNavigation(),
+                 "quantization initialization must invalidate RAM navigation");
     idx.LoadNavigation(navigation_path);
     idx.LoadMultiLevelLayout(out_graph, cached_meta, 32 * 1024 * 1024,
-                            DynamicBlockCache::EvictPolicy::FIFO);
+                             DynamicBlockCache::EvictPolicy::FIFO);
     check_policy(!idx.HasNavigation(), "layout reload must invalidate RAM navigation");
     idx.PrepareGuidedEntries();
-    check_policy(idx.guided_entries_.Bytes() > 0, "guided must remain available after navigation unload");
+    check_policy(idx.guided_entries_.Bytes() > 0,
+                 "guided must remain available after navigation unload");
     std::remove(navigation_path.c_str());
     printf("RAM navigation ML integration and invalidation PASSED\n");
   }

@@ -24,7 +24,11 @@ auto ExportMultiLevelLayout(AllianceIndexDisk<att_t, vec_t> *idx, const LayoutEx
       GenerateLevelRanges(static_cast<layer_t>(idx->cur_max_layer_), config.level_config);
   shuffle_detail::PlanLayout(idx->curvec_num_, idx->VecBytes(), idx->M_, sizeof(att_t), ranges,
                              config);
-  auto level_results = ComputeMultiLevelShuffleOrders(idx, config.level_config, config.method);
+  auto levels = config.level_config;
+  levels.per_level_params.resize(ranges.size());
+  for (auto &p : levels.per_level_params)
+    p.block_size = config.block_size;
+  auto level_results = ComputeMultiLevelShuffleOrders(idx, levels, config.method);
   return ExportMultiLevelLayout(idx, config, level_results);
 }
 
@@ -70,8 +74,17 @@ auto ExportMultiLevelLayout(AllianceIndexDisk<att_t, vec_t> *idx, const LayoutEx
   const auto plan =
       shuffle_detail::PlanLayout(n, idx->VecBytes(), idx->M_, sizeof(att_t), levels, config);
   auto result = plan.layout;
-  for (auto &level : result.levels)
+  for (size_t li = 0; li < result.levels.size(); ++li) {
+    auto &level = result.levels[li];
+    const auto &sizes = level_results[li].page_sizes;
+    if (!sizes.empty() &&
+        (sizes.size() != level.num_blocks ||
+         std::any_of(sizes.begin(), sizes.end(),
+                     [&](size_t v) { return !v || v > level.elements_per_block; }) ||
+         std::accumulate(sizes.begin(), sizes.end(), size_t(0)) != n))
+      throw std::invalid_argument("MARGO page occupancy disagrees with export geometry");
     level.disk_blocks.assign(n, -1);
+  }
   const size_t vector_block_size = result.vector_block_size;
   const bool mixed = result.layout_version == kMixedLayoutVersion;
   const size_t vector_start = result.vector_region_offset_bytes;

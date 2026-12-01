@@ -13,7 +13,7 @@
 // (blocks are small: a few dozen records at most). Unused tail slots in the last
 // block of each level are filled with 0xFF (id field reads as tableint(-1)).
 //
-// Each level is independently shuffled -- its own BlockBNF pass, its own
+// Each level is independently shuffled -- its own AffinityMargo pass, its own
 // elements_per_block, its own block-to-node mapping. The runtime mapping
 // (node_id -> block_id per level, node_id -> (block_id, slot) for the vector
 // region) is persisted to the sidecar file `out_meta_path`, since it doesn't fit
@@ -54,11 +54,11 @@ struct LayoutExportConfig {
   size_t block_size{4096};
   size_t vector_block_size{0};
 
-  // Multi-level config (level_k, level_m, per-level BNF params).
+  // Level geometry and per-level affinityMARGO parameters.
   MultiLevelConfig level_config;
 
   // Shuffle method used for both meta levels and the search-vector order.
-  ShuffleMethod method{ShuffleMethod::BlockBNF};
+  ShuffleMethod method{ShuffleMethod::AffinityMargo};
 
   // Output file paths.
   std::string out_graph_path; // edge/meta blocks plus exact vectors
@@ -110,7 +110,7 @@ template <typename att_t, typename vec_t>
 auto ExportMultiLevelLayout(AllianceIndexDisk<att_t, vec_t> *idx, const LayoutExportConfig &config)
     -> LayoutExportResult;
 
-// Overload accepting pre-computed shuffle results (avoids recomputing BNF).
+// Export with precomputed per-level orders.
 template <typename att_t, typename vec_t>
 auto ExportMultiLevelLayout(AllianceIndexDisk<att_t, vec_t> *idx, const LayoutExportConfig &config,
                             const std::vector<LevelShuffleResult> &level_results)

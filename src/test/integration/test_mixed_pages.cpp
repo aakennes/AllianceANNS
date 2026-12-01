@@ -103,11 +103,11 @@ static void Case(const fs::path &root, size_t d, size_t page, bool final_shape, 
   cfg.block_size = edge_page;
   cfg.vector_block_size = page;
   cfg.level_config = MultiLevelConfig{2, 2, 2, {}};
-  cfg.method = ShuffleMethod::BlockBNF;
+  cfg.method = ShuffleMethod::AffinityMargo;
   auto ranges = GenerateLevelRanges(idx.cur_max_layer_, cfg.level_config);
-  BNFParams params;
+  MargoParams params;
   params.block_size = edge_page;
-  params.max_iterations = 4;
+  params.nlist = 1;
   params.threads = 1;
   cfg.level_config.per_level_params.assign(ranges.size(), params);
   cfg.out_graph_path = (dir / "ml").string();

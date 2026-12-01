@@ -87,6 +87,11 @@ def load_config(directory, stage, workload, defaults_path=None):
         protocol = merge(defaults['search_protocol'], section.pop('protocol', {}))
         protocol['queries'] = {workload: {'allianceann': query}}
         if stage == 'shuffle':
+            if 'cids' not in section['parameters'] and (directory / 'search.json').is_file():
+                search = merge(defaults['search'], source(directory / 'search.json'))
+                cids = search['parameters'].get('rabitq_cids')
+                if cids:
+                    section['parameters']['cids'] = cids
             config['shuffle'] = section
         else:
             profiles = source(directory / 'efs.json')
@@ -149,7 +154,7 @@ def run_command(argv, name, context, memory, extra_env=None):
         k: v for k, v in env.items() if k in config['environment'] or k.startswith(
             ('PIPE_', 'FINAL_', 'OMP_', 'TCMALLOC_', 'ALLIANCE_ABLATION_', 'ALLIANCE_WOW_'))}})
     start = time.monotonic()
-    # Observe file lifetimes only during construction; search timing is unchanged.
+    # File-lifetime sampling runs only during construction.
     observe_disk = name.startswith(('build_', 'finalize_', 'shuffle'))
     observer = DiskObservation(out, name) if observe_disk else None
     with (out / (name + '.log')).open('x', encoding='utf-8') as log:
@@ -255,7 +260,13 @@ def shuffle(context):
     context.threads = int(section['parameters'].get('shuffle_threads', 32))
     params = dict(section['parameters'], graph_file=graph, meta_file=meta,
                   out_graph_file=str(out / 'ml_graph.bin'), out_meta_file=str(out / 'ml_meta.bin'))
-    run_command([section['binary']] + flag_args(params), 'shuffle', context, section['memory_max_bytes'])
+    # The process limit also sets the default packing budget.
+    limit = section['memory_max_bytes']
+    if limit is not None:
+        params.setdefault('shuffle_memory_mib', limit // (1 << 20))
+    if 'shuffle_memory_mib' in params:
+        params.setdefault('shuffle_storage', 'auto')
+    run_command([section['binary']] + flag_args(params), 'shuffle', context, limit)
     if not args.dry_run:
         validate_completion(out / 'ml_graph.bin', out / 'ml_graph.bin.layout', out / 'ml_meta.bin')
     query = config['search']['queries'][args.workload]['allianceann']
@@ -348,14 +359,17 @@ def search(context):
     settings = config['search']; queries = settings['queries'][args.workload][args.algorithm]
     check_binary(section)
     context.threads = settings['threads']
-    require(context.threads == 16, 'This frozen protocol is configured for16 threads; prepare a separate validated profile for other counts')
+    require(context.threads in (1, 16), 'Search profiles support 1 or 16 threads')
+    require(section['parameters'].get('threads', context.threads) == context.threads,
+            'Search thread count must match the selected protocol')
     efs = args.efs or settings['ef_profiles'].get(
         f'{args.algorithm}/{args.workload}/k{args.k}', settings['fallback_efs'][str(args.k)])
     require(efs == sorted(set(efs)) and all(v > 0 and v % 5 == 0 for v in efs),
             'ef must be strictly increasing positive multiples of5; ef<k is allowed')
     require(efs[-1] <= 64 * args.k, 'Pinned search drivers support ef<=64*k')
     env = {}
-    params = dict(section['parameters'], query_vec=queries['query_vec'], query_rng=queries['query_rng'],
+    params = dict(section['parameters'], threads=context.threads,
+                  query_vec=queries['query_vec'], query_rng=queries['query_rng'],
                   gt_file=queries['gt'][str(args.k)], k=args.k, efs=efs[0], ml_meta_file=queries['layout'])
     manifest = None
     if args.index_dir:
@@ -390,7 +404,8 @@ def search(context):
     argv = [section['binary']] + flag_args(params)
     runs = []
     for repeat in range(1, args.repeats + 1):
-        text, rss = run_command(['taskset', '-c', '1-16'] + argv, f'search_r{repeat}', context,
+        cpus = '1' if context.threads == 1 else '1-16'
+        text, rss = run_command(['taskset', '-c', cpus] + argv, f'search_r{repeat}', context,
                                 section['memory_max_bytes'], env)
         if args.dry_run:
             continue

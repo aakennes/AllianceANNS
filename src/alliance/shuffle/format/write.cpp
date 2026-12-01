@@ -76,7 +76,10 @@ void WriteLayoutLevels(AllianceIndexDisk<att_t, vec_t> *idx, const LayoutExportC
 
       for (size_t k = 0; k < cnt; ++k) {
         tableint node_id = order[base + k];
-        if (block_offset + rs > config.block_size) {
+        const auto &sizes = level_results[li].page_sizes;
+        const size_t slots =
+            sizes.empty() ? result.levels[li].elements_per_block : sizes.at(block_idx_in_level);
+        if (block_offset == slots * rs) {
           const auto w0 = clk::now();
           gw.Append(block_buf.data(), block_buf.size());
           stats.write_s += since(w0);

@@ -1,35 +1,9 @@
-#include "shuffle/diagnostics/stats.hpp"
+#include "shuffle/shuffle.hpp"
 #include "index/index_disk.hpp"
 #include <algorithm>
 #include <numeric>
 #include <cstdio>
 #include <stdexcept>
-namespace alliance::shuffle_detail {
-void ReportBlockAffinity(const FlatWeightedGraph &graph, const std::vector<size_t> &blocks,
-                         const std::vector<size_t> &order) {
-  std::vector<double> scores(graph.num_nodes, 0);
-  for (size_t base = 0; base < order.size();) {
-    const size_t count = graph.external ? graph.external->LoadBatch(base, 16384)
-                                        : std::min(size_t(16384), order.size() - base);
-    for (size_t i = 0; i < count; ++i) {
-      const size_t u = order[base + i];
-      const auto row = graph.Row(u, base + i);
-      for (size_t e = 0; e < row.size; ++e)
-        if (blocks[u] == blocks[row.Neighbor(e)])
-          scores[u] += row.Weight(e);
-    }
-    base += count;
-  }
-  std::sort(scores.begin(), scores.end());
-  const double mean =
-      scores.empty() ? 0 : std::accumulate(scores.begin(), scores.end(), 0.0) / scores.size();
-  auto quantile = [&](double p) {
-    return scores.empty() ? 0.0 : scores[size_t(p * (scores.size() - 1))];
-  };
-  fprintf(stderr, "  [block-affinity] converged: mean=%.2f p10=%.1f p50=%.1f p90=%.1f p99=%.1f\n",
-          mean, quantile(.1), quantile(.5), quantile(.9), quantile(.99));
-}
-} // namespace alliance::shuffle_detail
 namespace alliance {
 
 template <typename att_t, typename vec_t>
@@ -72,9 +46,8 @@ auto ComputeEdgeLocalityStats(AllianceIndexDisk<att_t, vec_t> *idx,
 
   stats.avg_edge_span = sum / static_cast<double>(num_edges);
 
-  // max = highest non-empty bucket. p90 matches the old sorted-position
-  // semantics exactly: value at sorted index floor(0.9*(num_edges-1)), i.e. the
-  // smallest span whose cumulative count strictly exceeds that index.
+  // The maximum is the last occupied span. The 90th percentile is the first
+  // span whose cumulative count exceeds floor(0.9 * (num_edges - 1)).
   const size_t p90_idx = static_cast<size_t>(0.9 * static_cast<double>(num_edges - 1));
   size_t cum = 0;
   bool p90_set = false;

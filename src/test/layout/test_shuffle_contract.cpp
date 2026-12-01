@@ -1,7 +1,7 @@
 #include "shuffle/shuffle.hpp"
 #include "shuffle/layout.hpp"
 #include "index/index_disk.hpp"
-#include "shuffle/adjacency/neighbor_filter.hpp"
+
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -66,8 +66,7 @@ static bool TestLevelGeneration() {
         return false;
     }
   }
-  // Configurations that previously hung (k=0) or silently rounded a non-power
-  // of two are rejected; malformed persisted ownership cannot silently route.
+  // A level requires positive k and a power-of-two overlap ratio.
   for (const auto config : {MultiLevelConfig{0, 2}, MultiLevelConfig{2, 2, 3}}) {
     bool rejected = false;
     try {
@@ -103,47 +102,6 @@ static bool TestLevelGeneration() {
   return true;
 }
 
-static void CheckNeighborFilter() {
-  using Filter = shuffle_detail::NeighborMembershipFilter;
-  Filter filter;
-  Check(!filter.MayContain(Filter::MaskFor(0)), "empty neighbor filter");
-  std::vector<uint64_t> present = {
-      0, 1, 7, 63, 64, std::numeric_limits<uint32_t>::max(), std::numeric_limits<uint64_t>::max()};
-  for (uint64_t id : present) {
-    filter.Add(id);
-    filter.Add(id);
-  }
-  for (uint64_t id : present)
-    Check(filter.MayContain(Filter::MaskFor(id)), "neighbor filter false negative");
-  for (uint64_t id = 0; id < 512; ++id) {
-    const bool exact = std::binary_search(present.begin(), present.end(), id);
-    const bool filtered = filter.MayContain(Filter::MaskFor(id)) &&
-                          std::binary_search(present.begin(), present.end(), id);
-    Check(filtered == exact, "neighbor filter exact fallback");
-  }
-
-  // There are only 64 * 64 masks, so 4097 IDs must include a collision.
-  // A positive filter result for that absent ID must still fail exact lookup.
-  std::map<Filter::Mask, uint64_t> seen;
-  uint64_t first = 0, second = 0;
-  bool collision = false;
-  for (uint64_t id = 0; id <= 4096; ++id) {
-    const auto result = seen.emplace(Filter::MaskFor(id), id);
-    if (!result.second) {
-      first = result.first->second;
-      second = id;
-      collision = true;
-      break;
-    }
-  }
-  Check(collision, "neighbor filter collision fixture");
-  Filter collided;
-  collided.Add(first);
-  const std::array<uint64_t, 1> adjacency{first};
-  Check(collided.MayContain(Filter::MaskFor(second)), "neighbor filter collision positive");
-  Check(!std::binary_search(adjacency.begin(), adjacency.end(), second),
-        "neighbor filter collision requires exact rejection");
-}
 template <typename T> static void Put(std::ostream &out, const T &value) {
   out.write(reinterpret_cast<const char *>(&value), sizeof(value));
 }
@@ -190,11 +148,10 @@ static void CheckStats(Index &index, const std::vector<tableint> &order, layer_t
 }
 
 static int shuffle_threads = 1;
-static size_t shuffle_batch = 16384;
 static void Run(const fs::path &output) {
   fs::create_directories(output);
   std::ofstream summary(output / "orders.bin", std::ios::binary);
-  const ShuffleMethod methods[] = {ShuffleMethod::Identity, ShuffleMethod::BlockBNF};
+  constexpr auto method = ShuffleMethod::AffinityMargo;
   size_t checks = 0;
   for (size_t n : {0, 1, 73}) {
     const auto folder = output / std::to_string(n);
@@ -221,19 +178,18 @@ static void Run(const fs::path &output) {
     }
     idx->cur_max_layer_ = 5;
     idx->graph_file_->Sync();
-    for (auto method : methods) {
-      BNFParams params{512, 3, .001};
-      if (method == ShuffleMethod::BlockBNF) {
-        params.threads = shuffle_threads;
-        params.affinity_batch_size = shuffle_batch;
-      }
+    {
+      MargoParams params;
+      params.block_size = 512;
+      params.nlist = 1;
+      params.threads = shuffle_threads;
       for (size_t grid : {2, 4, 8}) {
         MultiLevelConfig config{2, 1, grid};
-        params.max_iterations = grid == 4 ? 0 : 3;
+
         config.per_level_params.assign(3, params);
         // Diagnostics are explicit and must never influence the permutation.
         const auto without_diagnostics = ComputeMultiLevelShuffleOrders(idx.get(), config, method);
-        if (method == ShuffleMethod::BlockBNF) {
+        {
           auto automatic = config;
           for (auto &p : automatic.per_level_params) {
             p.storage = ShuffleStorage::Auto;
@@ -315,17 +271,15 @@ static void Run(const fs::path &output) {
   }
   summary.close();
   Check(summary.good(), "summary write");
-  std::printf("SHUFFLE_CONTRACT_PASS cases=%zu methods=2 sizes=0/1/73 grids=2/4/8\n", checks);
+  std::printf("SHUFFLE_CONTRACT_PASS cases=%zu methods=1 sizes=0/1/73 grids=2/4/8\n", checks);
 }
 
 int main(int argc, char **argv) {
   try {
     Check(TestLevelGeneration(), "level geometry and routing");
-    CheckNeighborFilter();
+
     if (argc > 2)
       shuffle_threads = std::stoi(argv[2]);
-    if (argc > 3)
-      shuffle_batch = std::stoull(argv[3]);
     if (argc > 1)
       Run(argv[1]);
     else {

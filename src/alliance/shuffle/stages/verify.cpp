@@ -109,7 +109,9 @@ void VerifyLayoutExport(AllianceIndexDisk<int, float> &source, const LayoutExpor
     graph.seekg(header_bytes + level.region_start_block * config.block_size);
     for (size_t page = 0, base = 0; base < nodes; ++page) {
       Read(graph, block.data(), block.size());
-      const size_t count = std::min(level.elements_per_block, nodes - base);
+      const auto &sizes = orders[li].page_sizes;
+      const size_t count =
+          sizes.empty() ? std::min(level.elements_per_block, nodes - base) : sizes.at(page);
       for (size_t slot = 0; slot < count; ++slot) {
         const auto id = orders[li].order[base + slot];
         slices[slot] = {raw.data() + slot * window, window,
@@ -139,6 +141,9 @@ void VerifyLayoutExport(AllianceIndexDisk<int, float> &source, const LayoutExpor
           record += source.EdgeIdBytes();
         }
       }
+      Require(std::all_of(block.begin() + count * level.record_size, block.end(),
+                          [](char c) { return static_cast<unsigned char>(c) == 0xff; }),
+              "neighbor page padding");
       base += count;
     }
   }

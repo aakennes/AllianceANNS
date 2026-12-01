@@ -127,9 +127,9 @@ def run(a):
         if not (a.resume and (job / 'shuffle.json').exists() and json.loads((job / 'shuffle.json').read_text())['returncode']==0):
             execute(job, 'shuffle', [bindir / 'alliance_shuffle_disk', '--graph_file', job / 'graph.bin',
             '--meta_file', job / 'meta.bin', '--out_graph_file', job / 'ml_graph.bin',
-            '--out_meta_file', job / 'shuffle.meta.bin', '--method', 'block_bnf', '--multi_level',
+            '--out_meta_file', job / 'shuffle.meta.bin', '--method', 'affinitymargo', '--multi_level',
             '--level_k', 2, '--level_m', 2, '--shuffle_o', 2, '--block_size', 4096,
-            '--max_iterations', 32,
+            '--cids', job / 'cids.ivecs',
             '--shuffle_threads', 32, '--shuffle_mem_gb', gb,
             '--space', 'ip'])
         if (bindir / 'alliance_verify_layout').exists():

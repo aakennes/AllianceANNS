@@ -9,6 +9,9 @@
 #include <unistd.h>
 
 namespace alliance::shuffle_detail {
+inline size_t ShuffleReserve(size_t limit) {
+  return std::min(limit, std::max<size_t>(64ULL << 20, limit / 10));
+}
 inline size_t ShuffleResidentBytes() {
   std::ifstream input("/proc/self/statm");
   size_t virtual_pages = 0, resident_pages = 0;

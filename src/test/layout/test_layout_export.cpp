@@ -25,10 +25,8 @@ using namespace alliance;
 
 namespace {
 
-// Independently mirrors the on-disk POD layout (also now public in
-// layout.hpp as GraphLayoutHeader/LevelHeaderEntry/VecHeaderEntry) under a
-// distinct name -- this test intentionally avoids depending on those shared
-// structs so a mistake in either definition doesn't silently cancel out.
+// An independent header definition lets the test detect incompatible field
+// offsets in the production layout.
 struct TestGraphLayoutHeader {
   uint64_t magic;
   uint64_t version;
@@ -107,7 +105,10 @@ int main(int argc, char **argv) {
   LayoutExportConfig config;
   config.block_size = block_size;
   config.level_config = MultiLevelConfig{2, 2, shuffle_o, {}};
-  config.method = ShuffleMethod::BlockBNF;
+  config.level_config.per_level_params.resize(32);
+  for (auto &p : config.level_config.per_level_params)
+    p.nlist = 1, p.block_size = block_size;
+  config.method = ShuffleMethod::AffinityMargo;
   config.out_graph_path = out_graph;
   config.out_meta_path = out_meta;
   idx.landing_layer_cnt_ = {1, 2, 3, 4, 5, 6};
@@ -317,8 +318,8 @@ int main(int argc, char **argv) {
   }
 
   // Load through the production reader, then check every node/selected layer.
-  // Overlap allows correct edges even with the old routing bug, so explicitly
-  // check the loaded LUT as well as data bytes and persisted static records.
+  // Overlapping records can return identical edges from different levels.
+  // Check the routing table as well as the edge bytes and static records.
   idx.LoadMultiLevelLayout(out_graph, cached_meta, 64 * 1024);
   if (idx.StaticResidentBytes() > 16 * 1024 || !idx.static_node_meta_.empty()) {
     printf("FAIL: loaded static cache exceeds total resident budget or retains dense metadata\n");

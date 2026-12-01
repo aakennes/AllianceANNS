@@ -23,7 +23,7 @@ public:
   std::string Metadata() const;
   void Fail(const std::string &reason) noexcept;
   void Commit(size_t nodes, size_t dimensions, size_t levels, uint64_t version,
-              size_t neighbor_page, size_t vector_page);
+              size_t neighbor_page, size_t vector_page, size_t nlist = 256);
 
 private:
   struct File {

@@ -117,9 +117,9 @@
     "verifier_binary": "/home/kdr/allianceann/refactors/navigation_default_20261115/build/bin/alliance_verify_layout"
   },
   "shuffle": {
-    "binary": "/home/kdr/allianceann/refactors/shuffle_aio_auto_20261116/build/bin/alliance_shuffle_disk",
+    "binary": "/absolute/path/to/build/bin/alliance_shuffle_disk",
     "parameters": {
-      "method": "block_bnf",
+      "method": "affinitymargo",
       "multi_level": true,
       "level_k": 2,
       "level_m": 2,
@@ -130,7 +130,7 @@
     },
     "collect_binary": "/home/kdr/allianceann/refactors/repository_finish_20261115/build/bin/alliance_collect_landing",
     "cache_binary": "/home/kdr/allianceann/refactors/repository_finish_20261115/build/bin/alliance_prepare_static_cache",
-    "sha256": "663ab29df3b991b11f3e6553d717f7541b7f4b8414fe0c09674b6ace216929eb"
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "search": {
     "binary": "/home/kdr/allianceann/refactors/navigation_default_20261115/build/bin/alliance_search_disk",

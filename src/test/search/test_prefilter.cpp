@@ -11,6 +11,7 @@
 #include <omp.h>
 #include <exception>
 
+#include "support/identity_layout.hpp"
 using namespace alliance;
 using Index = AllianceIndexDisk<int, float>;
 using Result = std::vector<std::pair<dist_t, label_t>>;
@@ -153,11 +154,10 @@ int main() {
     LayoutExportConfig config;
     config.block_size = 4096;
     config.level_config = MultiLevelConfig{2, 1, 2, {}};
-    config.method = ShuffleMethod::Identity;
     const bool test_static = std::getenv("TEST_STATIC_CACHE") != nullptr;
     config.out_graph_path = ml;
     config.out_meta_path = ml + ".meta";
-    ExportMultiLevelLayout(&idx, config);
+    identity_fixture::ExportIdentity(idx, config);
     const auto cached_meta = ml + ".cached";
     if (test_static)
       idx.PrepareStaticCacheSidecars(ml, ml + ".meta", {{cached_meta, 64 * 1024}});

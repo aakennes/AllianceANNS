@@ -32,14 +32,14 @@ the copied `search.json`; explicit global/range sampling also disables implicit
 navigation. Pure prefilter/legacy routes do not implicitly load navigation.
 Build and shuffle do not generate a navigation artifact. Prepare a compatible
 artifact before searching a new graph; never copy an old graph's file into a
-new build. No navigation generator is restored in this change.
+new build.
 
 | File | Responsibility |
 | --- | --- |
 | `defaults.json` | Shared workflow parameters, executable bindings and protocol defaults |
 | `dataset.json` | Input paths, current index/layout and memory limits |
 | `build.json` | M, efc, windows, threads and partition/build overrides |
-| `shuffle.json` | Level geometry, BlockBNF, shuffle threads and static cache |
+| `shuffle.json` | Level geometry, affinityMARGO, shuffle threads and static cache |
 | `search.json` | Search binary/driver, checkpoint, beams and policy overrides |
 | `queries.json` | Query vectors, ranges, GT and workload cache layouts |
 | `efs.json` | Workload/k-specific EF values |
@@ -82,8 +82,7 @@ runs before closing the resume window and removing the exact `.buildvecs` file.
 Failures retain build inputs and resumable evidence. This workflow choice does
 not delete historical indexes. See [artifact lifecycle](../build_artifact_lifecycle.md).
 
-Shuffle uses `block_bnf` by default, at most 32 iterations, with fixed margin 1;
-`identity` is the retained control. It writes a cache-free complete layout,
+Shuffle uses `affinitymargo` with frozen original-label cluster IDs. It writes a cache-free complete layout,
 verifies graph/vector/mapping bytes, and publishes `GRAPH.completion.json` last.
 Automatic reuse validates that manifest and file hashes. Static caches are
 prepared separately for the chosen workload. The source graph is not deleted.

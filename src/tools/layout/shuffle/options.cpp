@@ -36,7 +36,7 @@ Options Options::Parse(int argc, char **argv) {
       continue;
     }
     if (key == "--multi_level")
-      continue; // Historical spelling; ML is the sole format.
+      continue; // All exports use the multi-level layout.
     if (key == "--diagnostics") {
       o.levels.collect_diagnostics = true;
       continue;
@@ -55,26 +55,26 @@ Options Options::Parse(int argc, char **argv) {
     else if (key == "--space")
       o.space = value;
     else if (key == "--method") {
-      if (value == "block_bnf")
-        o.method = alliance::ShuffleMethod::BlockBNF;
-      else if (value == "identity")
-        o.method = alliance::ShuffleMethod::Identity;
+      if (value == "affinitymargo")
+        o.method = alliance::ShuffleMethod::AffinityMargo;
       else
         throw std::invalid_argument("retired or unknown shuffle method: " + value);
     } else if (key == "--block_size")
       o.ordering.block_size = Integer(key, value);
     else if (key == "--vector_block_size")
       o.vector_block_size = Integer(key, value);
-    else if (key == "--max_iterations")
-      o.ordering.max_iterations = Integer(key, value);
-    else if (key == "--shuffle_threads") {
+    else if (key == "--cids")
+      o.ordering.cids = value;
+    else if (key == "--nlist") {
+      o.ordering.nlist = Integer(key, value);
+      if (!o.ordering.nlist || o.ordering.nlist > 256)
+        throw std::invalid_argument("nlist must be 1..256");
+    } else if (key == "--shuffle_threads") {
       const auto n = Integer(key, value);
       if (n < 1 || n > 256)
         throw std::invalid_argument("shuffle_threads must be 1..256");
       o.ordering.threads = static_cast<int>(n);
-    } else if (key == "--affinity_batch_size")
-      o.ordering.affinity_batch_size = Integer(key, value);
-    else if (key == "--shuffle_storage") {
+    } else if (key == "--shuffle_storage") {
       if (value == "memory")
         o.ordering.storage = alliance::ShuffleStorage::Memory;
       else if (value == "external")
@@ -102,20 +102,19 @@ Options Options::Parse(int argc, char **argv) {
         throw std::invalid_argument(
             "shuffle_mem_gb must be finite and nonnegative; observation only");
     } else if (key == "--static_cache_budget" && Integer(key, value) == 0) {
-      // Preserve old cache-free workflow commands. Nonzero budgets are retired.
+      // Zero requests a layout without an embedded static cache.
     } else if (key == "--move_margin" || key == "--min_colocatable_for_bnf" ||
                key == "--static_cache_budget" || key == "--static_landing_file") {
-      throw std::invalid_argument("retired option: " + key +
-                                  "; BlockBNF uses fixed margin=1; prepare caches separately");
+      throw std::invalid_argument("retired option: " + key + "; use MARGO page packing");
     } else
       throw std::invalid_argument("unknown argument: " + key);
   }
   if (o.help) {
     std::cout
         << "alliance_shuffle_disk --graph_file PATH --meta_file PATH --out_graph_file PATH --out_meta_file PATH\n"
-           "  [--method block_bnf|identity] [--block_size 4096] [--vector_block_size 0]\n"
-           "  [--max_iterations 32] [--level_k 2] [--level_m 2] [--shuffle_o 2]\n"
-           "  [--shuffle_threads 1] [--affinity_batch_size 16384] [--diagnostics]\n"
+           "  [--method affinitymargo] [--block_size 4096] [--vector_block_size 0]\n"
+           "  [--cids FILE] [--nlist 256] [--level_k 2] [--level_m 2] [--shuffle_o 2]\n"
+           "  [--shuffle_threads 1] [--diagnostics]\n"
            "  [--shuffle_storage memory|external|auto] [--shuffle_memory_mib N (selection/admission budget)]\n"
            "  [--space l2|ip] [--shuffle_mem_gb 0 (observation only)]\n"
            "Outputs must be absent and share a directory. Completion: GRAPH.completion.json\n";
@@ -126,15 +125,11 @@ Options Options::Parse(int argc, char **argv) {
   if (o.space != "l2" && o.space != "ip")
     throw std::invalid_argument("space must be l2 or ip");
   if (o.ordering.storage != alliance::ShuffleStorage::Memory &&
-      (!o.ordering.memory_limit_bytes || o.method != alliance::ShuffleMethod::BlockBNF))
+      (!o.ordering.memory_limit_bytes || o.method != alliance::ShuffleMethod::AffinityMargo))
     throw std::invalid_argument(
-        "auto/external storage requires block_bnf and --shuffle_memory_mib");
+        "auto/external storage requires affinitymargo and --shuffle_memory_mib");
   Page(o.ordering.block_size, false);
   Page(o.vector_block_size, true);
-  if (!o.ordering.max_iterations || o.ordering.max_iterations > 1048576 ||
-      !o.ordering.affinity_batch_size || o.ordering.affinity_batch_size > 1048576)
-    throw std::invalid_argument(
-        "iterations must be 1..1048576 and affinity_batch_size must be 1..1048576");
   if (!o.levels.level_k || o.levels.level_k > 65536 || o.levels.level_m > 65536 ||
       o.levels.shuffle_o < 2 || (o.levels.shuffle_o & (o.levels.shuffle_o - 1)))
     throw std::invalid_argument(

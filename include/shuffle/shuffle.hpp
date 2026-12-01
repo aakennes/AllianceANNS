@@ -29,6 +29,8 @@ struct LevelShuffleResult {
   std::vector<tableint> order;
   ShuffleStats stats;
   bool stats_collected{false};
+  // Occupied slots per neighbor page. A residual page can have trailing holes.
+  std::vector<size_t> page_sizes;
 };
 
 template <typename att_t, typename vec_t>

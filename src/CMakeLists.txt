@@ -71,12 +71,8 @@ add_library(alliance_layout_objects OBJECT
     alliance/layout/index_disk_static_cache.cpp
     alliance/shuffle/stages/level_plan.cpp
     alliance/shuffle/stages/orders.cpp
-    alliance/shuffle/adjacency/weighted_graph.cpp
-    alliance/shuffle/adjacency/scratch_io.cpp
-    alliance/shuffle/adjacency/scratch_aio.cpp
-    alliance/shuffle/adjacency/external_sort.cpp
-    alliance/shuffle/adjacency/external_graph.cpp
-    alliance/shuffle/order/block_bnf.cpp
+    alliance/shuffle/order/margo.cpp
+    alliance/shuffle/order/margo_pack.cpp
     alliance/shuffle/diagnostics/stats.cpp
     alliance/shuffle/format/write.cpp
     alliance/shuffle/format/plan.cpp

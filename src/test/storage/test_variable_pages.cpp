@@ -140,7 +140,10 @@ static void Case(const fs::path &root, size_t d, size_t page, bool final_shape) 
   LayoutExportConfig cfg;
   cfg.block_size = page;
   cfg.level_config = MultiLevelConfig{2, 2, 2, {}};
-  cfg.method = ShuffleMethod::BlockBNF;
+  cfg.level_config.per_level_params.resize(32);
+  for (auto &p : cfg.level_config.per_level_params)
+    p.nlist = 1;
+  cfg.method = ShuffleMethod::AffinityMargo;
   cfg.out_graph_path = (dir / "ml").string();
   cfg.out_meta_path = (dir / "layout").string();
   auto layout = ExportMultiLevelLayout(&idx, cfg);

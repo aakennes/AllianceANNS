@@ -14,12 +14,15 @@ def run(binary, args, expected=None):
 
 def main(binary):
     help_text = run(binary, ["--help"]).stdout
-    assert "max_iterations 32" in help_text and "level_k 2" in help_text
+    assert "nlist 256" in help_text and "level_k 2" in help_text
     required = ["--graph_file", "/absent/input", "--meta_file", "/absent/meta",
                 "--out_graph_file", "/absent/output", "--out_meta_file", "/absent/output.meta"]
     for key in ("--graph_file", "--block_size", "--method", "--move_margin"):
         run(binary, [key], "missing value")
     for args, message in [
+        (["--method", "block_bnf"], "retired or unknown"),
+        (["--alpha", "2"], "unknown argument"),
+        (["--nlist","0"],"nlist"),
         (["--method", "affinity_bnf"], "retired or unknown"),
         (["--method", "weight_sorted"], "retired or unknown"),
         (["--move_margin", "1"], "retired option"),
@@ -38,7 +41,7 @@ def main(binary):
         (["--shuffle_storage", "external"], "requires"),
         (["--shuffle_storage", "auto"], "requires"),
         (["--shuffle_storage", "external", "--shuffle_memory_mib", "0"], "positive"),
-        (["--shuffle_storage", "external", "--shuffle_memory_mib", "600", "--method", "identity"], "requires block_bnf"),
+        (["--shuffle_storage", "external", "--shuffle_memory_mib", "600", "--method", "identity"], "retired or unknown"),
         (["--block_size", "4096junk"], "integer"),
         (["--block_size", "-1"], "integer"),
         (["--block_size", "4096", "--block_size", "4096"], "duplicate"),
