@@ -1,0 +1,7 @@
+{
+  "parameters": {
+    "space": "ip",
+    "shuffle_mem_gb": 1
+  },
+  "static_budget_bytes": 268435456
+}

@@ -1,0 +1,21 @@
+{
+  "defaults": {
+    "query_vec": "/absolute/path/to/arxiv2m/inputs/query.fvecs"
+  },
+  "workloads": {
+    "origin": {
+      "query_rng": "/absolute/path/to/arxiv2m/inputs/origin.ranges.ibin",
+      "gt": {
+        "10": "/absolute/path/to/arxiv2m/inputs/origin.k10.gt.ivecs"
+      },
+      "layout": "/absolute/path/to/arxiv2m/index/origin.static.layout"
+    },
+    "p4": {
+      "query_rng": "/absolute/path/to/arxiv2m/inputs/p4.ranges.ibin",
+      "gt": {
+        "10": "/absolute/path/to/arxiv2m/inputs/p4.k10.gt.ivecs"
+      },
+      "layout": "/absolute/path/to/arxiv2m/index/p4.static.layout"
+    }
+  }
+}

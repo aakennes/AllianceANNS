@@ -1,0 +1,12 @@
+{
+  "dataset": "arxiv2m",
+  "memory_max_bytes": 1073741824,
+  "paths": {
+    "index_run_root": "/absolute/path/to/arxiv2m/runs"
+  },
+  "index": {
+    "graph_file": "/absolute/path/to/arxiv2m/index/graph.bin",
+    "meta_file": "/absolute/path/to/arxiv2m/index/meta.bin",
+    "ml_graph_file": "/absolute/path/to/arxiv2m/index/ml_graph.bin"
+  }
+}

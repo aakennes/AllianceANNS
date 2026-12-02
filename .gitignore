@@ -35,4 +35,6 @@ __pycache__/
 /docs/rabitq_native_todo.txt
 
 # Local experiment configurations
-/scripts/configs/
+/scripts/configs/*
+!/scripts/configs/models/
+!/scripts/configs/models/**

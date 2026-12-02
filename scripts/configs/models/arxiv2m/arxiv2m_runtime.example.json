@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "profile_sha256": "c51f16d0bb2ff4b7f71f4c6c1f155540263d80269b15108563c034d861f6a8bb",
+  "lock_paths": [
+    "/absolute/path/to/arxiv2m/formal.lock"
+  ],
+  "assets": {
+    "binary": {
+      "path": "/absolute/path/to/build/bin/alliance_benchmark",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "base": {
+      "path": "/absolute/path/to/arxiv2m/inputs/base.fvecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "attributes": {
+      "path": "/absolute/path/to/arxiv2m/inputs/base.attribute.ibin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "query": {
+      "path": "/absolute/path/to/arxiv2m/inputs/query.fvecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "graph": {
+      "path": "/absolute/path/to/arxiv2m/index/graph.bin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "meta": {
+      "path": "/absolute/path/to/arxiv2m/index/meta.bin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "ml_graph": {
+      "path": "/absolute/path/to/arxiv2m/index/ml_graph.bin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "navigation": {
+      "path": "/absolute/path/to/arxiv2m/index/navigation.bin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "checkpoint": {
+      "path": "/absolute/path/to/arxiv2m/index/quantization.bin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "centroids": {
+      "path": "/absolute/path/to/arxiv2m/inputs/centroids256.fvecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "cids": {
+      "path": "/absolute/path/to/arxiv2m/inputs/cids256.ivecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "origin_ranges": {
+      "path": "/absolute/path/to/arxiv2m/inputs/origin.ranges.ibin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "origin_gt": {
+      "path": "/absolute/path/to/arxiv2m/inputs/origin.k10.gt.ivecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "origin_ml_meta": {
+      "path": "/absolute/path/to/arxiv2m/index/origin.static.layout",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "p4_ranges": {
+      "path": "/absolute/path/to/arxiv2m/inputs/p4.ranges.ibin",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "p4_gt": {
+      "path": "/absolute/path/to/arxiv2m/inputs/p4.k10.gt.ivecs",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "p4_ml_meta": {
+      "path": "/absolute/path/to/arxiv2m/index/p4.static.layout",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "curves": [
+    {
+      "workload": "origin",
+      "cache_policy": "landing",
+      "efs": [
+        10,
+        20,
+        30,
+        50,
+        100
+      ],
+      "quantization_fingerprint": "1",
+      "assets": {
+        "binary": "binary",
+        "base": "base",
+        "attributes": "attributes",
+        "query": "query",
+        "graph": "graph",
+        "meta": "meta",
+        "ml_graph": "ml_graph",
+        "navigation": "navigation",
+        "checkpoint": "checkpoint",
+        "centroids": "centroids",
+        "cids": "cids",
+        "ranges": "origin_ranges",
+        "gt": "origin_gt",
+        "ml_meta": "origin_ml_meta"
+      }
+    },
+    {
+      "workload": "p4",
+      "cache_policy": "landing",
+      "efs": [
+        10,
+        20,
+        30,
+        50,
+        100
+      ],
+      "quantization_fingerprint": "1",
+      "assets": {
+        "binary": "binary",
+        "base": "base",
+        "attributes": "attributes",
+        "query": "query",
+        "graph": "graph",
+        "meta": "meta",
+        "ml_graph": "ml_graph",
+        "navigation": "navigation",
+        "checkpoint": "checkpoint",
+        "centroids": "centroids",
+        "cids": "cids",
+        "ranges": "p4_ranges",
+        "gt": "p4_gt",
+        "ml_meta": "p4_ml_meta"
+      }
+    }
+  ],
+  "index_shape": {
+    "wp": 5,
+    "max_layer": 5
+  }
+}

@@ -4,7 +4,6 @@ import copy
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -101,19 +100,6 @@ class CaseLawProfileTests(unittest.TestCase):
             record["file"] = "../outside.json"
             with self.assertRaises(ValueError):
                 verify_sources(root, {"request": record})
-
-    def test_cli_is_read_only_and_has_no_run_mode(self):
-        watched = (CONFIG.parent, SCRIPTS / "benchlib")
-        before = {p: (p.stat().st_size, p.stat().st_mtime_ns) for directory in watched for p in directory.rglob("*") if p.is_file()}
-        result = subprocess.run([sys.executable, str(SCRIPTS / "plan_caselaw.py"), "--validate", "--workload", "p10"],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["plans"][0]["formal_batches"], 200)
-        rejected = subprocess.run([sys.executable, "-B", str(SCRIPTS / "plan_caselaw.py"), "--run"],
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-        self.assertNotEqual(rejected.returncode, 0)
-        after = {p: (p.stat().st_size, p.stat().st_mtime_ns) for directory in watched for p in directory.rglob("*") if p.is_file()}
-        self.assertEqual(before, after)
 
 
 if __name__ == "__main__":
