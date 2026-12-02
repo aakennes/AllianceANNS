@@ -4,12 +4,11 @@
     "OMP_PROC_BIND": "FALSE",
     "OPENBLAS_NUM_THREADS": "1",
     "MKL_NUM_THREADS": "1",
-    "LC_ALL": "C",
-    "XDG_RUNTIME_DIR": "/run/user/1005"
+    "LC_ALL": "C"
   },
   "paths": {
-    "result_root": "/home/kdr/allianceann/benchmark_results",
-    "run_root": "/home/kdr/allianceann/logs/script_runs"
+    "result_root": "/absolute/path/to/arxiv2m/results",
+    "run_root": "/absolute/path/to/arxiv2m/runs"
   },
   "search_protocol": {
     "threads": 16,
@@ -95,7 +94,7 @@
     "rerank_policy": "All datasets: Float-query error_bound (no query SQ), unscaled library model error; candidates=max(k,2ef); kth-upper prescreen then exact-k threshold. Probabilistic pruning, not guaranteed lossless. Prefilter unchanged."
   },
   "build": {
-    "binary": "/home/kdr/allianceann/refactors/navigation_default_20261115/build/bin/alliance_build_disk",
+    "binary": "/absolute/path/to/build/bin/alliance_build_disk",
     "parameters": {
       "m": 32,
       "efc": 256,
@@ -112,9 +111,9 @@
       "cluster_partition": "vamana",
       "rawvec_export": "off"
     },
-    "sha256": "e75dd6d1b702c4339d13a934f51fe1a40026ffe2f5cc7dbe41dbd5694ff335b2",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
     "finalize_on_success": true,
-    "verifier_binary": "/home/kdr/allianceann/refactors/navigation_default_20261115/build/bin/alliance_verify_layout"
+    "verifier_binary": "/absolute/path/to/build/bin/alliance_verify_layout"
   },
   "shuffle": {
     "binary": "/absolute/path/to/build/bin/alliance_shuffle_disk",
@@ -125,15 +124,14 @@
       "level_m": 2,
       "shuffle_o": 2,
       "block_size": 4096,
-      "max_iterations": 32,
       "shuffle_threads": 32
     },
-    "collect_binary": "/home/kdr/allianceann/refactors/repository_finish_20261115/build/bin/alliance_collect_landing",
-    "cache_binary": "/home/kdr/allianceann/refactors/repository_finish_20261115/build/bin/alliance_prepare_static_cache",
+    "collect_binary": "/absolute/path/to/build/bin/alliance_collect_landing",
+    "cache_binary": "/absolute/path/to/build/bin/alliance_prepare_static_cache",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "search": {
-    "binary": "/home/kdr/allianceann/refactors/navigation_default_20261115/build/bin/alliance_search_disk",
+    "binary": "/absolute/path/to/build/bin/alliance_search_disk",
     "parameters": {
       "pipeline": 1,
       "ml_cache_bytes": 8388608,
@@ -162,6 +160,6 @@
       "rerank_warm_blocks": 0
     },
     "driver": "main",
-    "sha256": "56c44545594644de0793d75217cdebab20d727d956aefba7082c70aa5cd0165e"
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
 }

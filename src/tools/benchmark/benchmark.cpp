@@ -1,4 +1,4 @@
-// alliance-formal-v1: see docs/formal_benchmark.md for measurement provenance.
+// alliance-formal-v1: see docs/benchmark.md for measurement provenance.
 #include "benchmark/batch.hpp"
 #include "benchmark/checks.hpp"
 #include "search/search_disk_options.hpp"
