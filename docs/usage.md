@@ -55,6 +55,20 @@ bash scripts/build.sh "${args[@]}" --out-dir "$out/build"
 bash scripts/shuffle.sh "${args[@]}" --index-dir "$out/build" --workload origin --out-dir "$out/shuffle"
 # Prepare navigation with alliance_prepare_navigation. Set navigation_file in the
 # shuffle index.json to its absolute path before running search.
+```
+
+For checkpoint-based search, generate the checkpoint once from the completed raw graph and its matching metadata, before running search. The tool re-encodes the vectors and verifies the saved bytes with the search loader before publishing the output. Use a fresh filename on a filesystem supporting hard links.
+
+```bash
+build/bin/alliance_prepare_quantization "$out/build/graph.bin" "$out/build/meta.bin" \
+    ip 3 "$centroids" "$cids" "$out/quantization.bin"
+```
+
+Set `centroids` and `cids` to the same files configured for search. In the dataset's `search.json`, set `quant_checkpoint` to the absolute output path and `fingerprint` to the printed decimal value as a JSON string. Use the index metric and the same bit width for preparation and search.
+
+Run the configured search:
+
+```bash
 bash scripts/search.sh "${args[@]}" --index-dir "$out/shuffle" --workload origin \
     --k 10 --efs 10,20,30,50,100 --repeats 1 --out-dir "$out/search"
 ```

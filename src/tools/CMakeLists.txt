@@ -1,4 +1,5 @@
 # Production entry points and index validation/preparation tools.
+add_executable(alliance_prepare_quantization dataset/prepare_quantization.cpp)
 add_executable(alliance_gengt dataset/gen_ground_truth.cpp)
 add_executable(alliance_build_disk
     build/build_disk.cpp
@@ -21,7 +22,7 @@ add_executable(alliance_verify_layout validation/verify_layout.cpp)
 add_executable(alliance_benchmark benchmark/benchmark.cpp benchmark/io_observer.cpp
     benchmark/session.cpp benchmark/batch.cpp ${ALLIANCE_SEARCH_PREPARATION_SOURCES})
 target_link_libraries(alliance_benchmark PRIVATE ${CMAKE_DL_LIBS})
-foreach(target alliance_gengt alliance_build_disk alliance_search_disk alliance_shuffle_disk
+foreach(target alliance_prepare_quantization alliance_gengt alliance_build_disk alliance_search_disk alliance_shuffle_disk
         alliance_prepare_navigation alliance_prepare_static_cache alliance_collect_landing verify_index alliance_verify_layout alliance_benchmark)
     target_link_libraries(${target} PRIVATE alliance_core)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/alliance)

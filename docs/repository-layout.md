@@ -15,6 +15,7 @@
 
 | Executable | Source |
 | --- | --- |
+| `alliance_prepare_quantization` | [Frozen search checkpoint export](../src/tools/dataset/prepare_quantization.cpp) |
 | `alliance_build_disk` | [Disk build entry](../src/tools/build/build_disk.cpp) |
 | `alliance_shuffle_disk` | [Shuffle entry](../src/tools/layout/shuffle_disk.cpp) |
 | `alliance_prepare_navigation` | [Navigation preparation](../src/tools/layout/prepare_navigation.cpp) |
