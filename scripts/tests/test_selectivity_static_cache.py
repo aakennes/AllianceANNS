@@ -137,7 +137,7 @@ else:
 
 class ShellTests(unittest.TestCase):
     def test_dry_run_selectivities_and_explicit_false(self):
-        shell = SCRIPT.parent / "disk_search_common.sh"
+        shell = SCRIPT.parent / 'legacy' / "disk_search_common.sh"
         for dataset in ("arxiv", "sift1m"):
             command = ["bash", str(shell), dataset, "--dry_run", "--inputs_dir", "/inputs",
                        "--ml_graph_file", "/layout", "--static_cache_budget", "1000",

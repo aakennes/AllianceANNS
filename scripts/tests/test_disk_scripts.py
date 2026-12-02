@@ -15,7 +15,7 @@ spec.loader.exec_module(receipt)
 
 class DiskScripts(unittest.TestCase):
     def call(self, script, *args, **kw):
-        p = subprocess.run(['bash', str(ROOT/'scripts'/script)] + list(args),
+        p = subprocess.run(['bash', str(ROOT/'scripts/legacy'/script)] + list(args),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            universal_newlines=True)
         self.assertEqual(p.returncode, kw.get('exit', 0), p.stdout + p.stderr)
@@ -137,7 +137,7 @@ class DiskScripts(unittest.TestCase):
             graph, meta = root / 'graph.bin', root / 'meta.bin'
             graph.touch(); meta.touch()
             output = root / 'uncreated-output'
-            result = subprocess.run(['bash', str(ROOT / 'scripts/disk_search_common.sh'), 'arxiv',
+            result = subprocess.run(['bash', str(ROOT / 'scripts/legacy/disk_search_common.sh'), 'arxiv',
                 '--graph_file', str(graph), '--meta_file', str(meta), '--out_dir', str(output)],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

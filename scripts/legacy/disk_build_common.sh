@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if (($# == 0)) || [[ $1 != arxiv && $1 != sift1m ]]; then
-  echo 'Usage: bash scripts/disk_build_common.sh {arxiv|sift1m} [options]' >&2
+  echo 'Usage: bash scripts/legacy/disk_build_common.sh {arxiv|sift1m} [options]' >&2
   exit 2
 fi
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN_DIR=${ALLIANCE_BIN_DIR:-$ROOT_DIR/build/bin}
 DATASET=$1; shift
 if [[ $DATASET == arxiv ]]; then
@@ -23,7 +23,7 @@ while (($#)); do
   case $1 in
     --help|-h)
       cat <<'EOF'
-Usage: bash scripts/disk_build_common.sh {arxiv|sift1m} [options]
+Usage: bash scripts/legacy/disk_build_common.sh {arxiv|sift1m} [options]
 Compatibility helper; the JSON workflow uses build.sh DATASET.
 Defaults: M32 efc256 o4 wp5 threads32 wow_efc256 resident_builder left_stream resident_batch256 build_mem_gb1.0 win_anchor top.
 Arxiv outputs build/_p3/wp1_{graph,meta,ckpt}.bin; SIFT outputs sift_wp1_*.

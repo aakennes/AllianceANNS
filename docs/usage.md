@@ -2,6 +2,8 @@
 
 The [quick start](../README.md) runs without a dataset profile. For a configured Arxiv2M run, invoke the stage scripts from the repository root. They read a shared defaults file and a dataset-specific configuration directory.
 
+The stable stage commands are `scripts/build.sh`, `scripts/shuffle.sh` and `scripts/search.sh`. For formal measurements use `scripts/benchmark.py`. Pass your dataset name and a matching configuration directory. Format converters and range generators live in `scripts/prepare/`; older dataset-specific launchers live in `scripts/legacy/`.
+
 ## Prepare the inputs
 
 | Input | Arxiv2M example |
@@ -10,6 +12,14 @@ The [quick start](../README.md) runs without a dataset profile. For a configured
 | Search workload | Query fvecs, inclusive low/high int32 pairs and matching Top-10 GT ivecs. Keep the same query order across the three files. |
 | Quantization | Centroids, a CID for each original base row, and the matching checkpoint when using checkpoint-based search. Use the same distance metric throughout. |
 | Navigation | Generate the navigation artifact for this index and owner-group geometry. Bind it in the manifest or place it beside the selected graph as `navigation.bin`. |
+
+For existing fvecs inputs, train centers and write one cluster ID per base row with Faiss and NumPy:
+
+```bash
+python3 scripts/prepare/train_centroids.py base.fvecs 128 centroids.fvecs cids.ivecs l2
+```
+
+Use the same metric as the index. This helper reads the base vectors into memory.
 
 ## Configure the stages
 
@@ -43,7 +53,8 @@ args=(arxiv2m --config-dir "$cfg/arxiv2m" --defaults "$cfg/defaults.json")
 
 bash scripts/build.sh "${args[@]}" --out-dir "$out/build"
 bash scripts/shuffle.sh "${args[@]}" --index-dir "$out/build" --workload origin --out-dir "$out/shuffle"
-# Prepare navigation for this graph with alliance_prepare_navigation before search.
+# Prepare navigation with alliance_prepare_navigation. Set navigation_file in the
+# shuffle index.json to its absolute path before running search.
 bash scripts/search.sh "${args[@]}" --index-dir "$out/shuffle" --workload origin \
     --k 10 --efs 10,20,30,50,100 --repeats 1 --out-dir "$out/search"
 ```

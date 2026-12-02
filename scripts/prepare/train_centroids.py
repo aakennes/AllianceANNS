@@ -6,7 +6,7 @@ from utils.io import read_fvecs, write_fvecs, write_ivecs, read_fbin
 
 if __name__ == "__main__":
     if len(sys.argv) < 5:
-        print(f"Usage: {sys.argv[0]} <arg1> <arg2> <arg3> <arg4> <arg5>")
+        print(f"Usage: {sys.argv[0]} BASE.fvecs K CENTROIDS.fvecs CIDS.ivecs [l2|ip]")
         print("arg1: path for data file, format .fvecs")
         print("arg2: number of clusters")
         print("arg3: path for centroid vectors")

@@ -240,7 +240,7 @@ def build(context):
         resume_closed = True
     manifest = {'dataset': config['dataset'], 'algorithm': args.algorithm,
                 'graph_file': params['graph_file'], 'meta_file': str(out / 'meta.bin'),
-                'upper_builder': section['upper_builder'],
+                'upper_builder': section.get('upper_builder', params.get('cluster_builder')),
                 'cross_cluster_inherit': section.get('cross_cluster_inherit'),
                 'build_parameters': params, 'resume_closed': resume_closed,
                 'rawvec_export': params.get('rawvec_export', 'on')}
@@ -448,10 +448,16 @@ def search(context):
     print('CSV: ' + str(csv_path), flush=True)
 
 
+def dataset_name(value):
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', value):
+        raise argparse.ArgumentTypeError('expected a dataset name containing letters, digits, underscores or hyphens')
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['build', 'shuffle', 'search'])
-    parser.add_argument('dataset', choices=['sift1m', 'arxiv2m', 'deep10m'])
+    parser.add_argument('dataset', type=dataset_name)
     parser.add_argument('--config-dir', '--config', dest='config', type=Path,
                         help='Dataset config directory; default: scripts/configs/<dataset>/')
     parser.add_argument('--defaults', type=Path, help='Optional replacement defaults.json')

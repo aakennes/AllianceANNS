@@ -2,10 +2,10 @@
 # Compatibility helper for Arxiv/SIFT presets. Arguments are kept as arrays.
 set -euo pipefail
 if (($# == 0)) || [[ $1 != arxiv && $1 != sift1m ]]; then
-  echo 'Usage: bash scripts/disk_search_common.sh {arxiv|sift1m} [options]' >&2
+  echo 'Usage: bash scripts/legacy/disk_search_common.sh {arxiv|sift1m} [options]' >&2
   exit 2
 fi
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN_DIR=${ALLIANCE_BIN_DIR:-$ROOT_DIR/build/bin}
 DATASET=$1; shift
 if [[ $DATASET == arxiv ]]; then
@@ -39,7 +39,7 @@ RERANK_ERROR_BOUND=false; SUMMARY=true; ML_CACHE_AUTO=1
 die() { echo "ERROR: $*" >&2; exit 2; }
 help() {
   cat <<'EOF'
-Usage: bash scripts/disk_search_common.sh {arxiv|sift1m} [options]
+Usage: bash scripts/legacy/disk_search_common.sh {arxiv|sift1m} [options]
 Compatibility helper; the JSON workflow uses shuffle.sh/search.sh DATASET.
 Defaults: k25, beam8, cache45MiB FIFO cleared per query, bits1, inline OFF,
   auto prefilter for cardinality <=8192; graph otherwise; Float-query error-bound with unscaled library model error.
