@@ -279,7 +279,7 @@ void PrintPipelineReport(const SearchIndex &index, const DiskSearchOptions &opti
   // and gate the measured process peak against the common budget.
   {
     const size_t rabitq_bytes = index.curvec_num_*index.quant_vec_bytes_;
-    const size_t static_payload = index.static_cache_loaded_ ? index.static_cache_bytes_ : 0;
+    const size_t static_payload = index.static_cache_loaded_ ? index.static_cache_bytes_ : index.adaptive_pages_.PayloadBytes();
     const size_t static_meta = index.StaticMetadataBytes();
     // Sum actual worker allocations, including unequal auto-sized caches.
     const size_t dyn_bytes = retained.cache_payload_bytes + retained.cache_lookup_bytes +

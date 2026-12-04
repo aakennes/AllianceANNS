@@ -29,10 +29,7 @@ inline auto ResolveBuildConfig(const DiskBuildOptions &options,
     config.left_stream_batch_ = options.resident_batch;
   config.merge_build_threads_ = options.threads;
   config.wow_threshold_ = options.wow_thresh;
-  config.wow_efc_ = options.wow_efc;
   config.build_mem_gb_ = options.build_mem_gb;
-  config.cluster_wow_efc_ = options.cluster_wow_efc;
-  config.cluster_wow_passes_ = options.cluster_wow_passes;
   config.cluster_K_ = options.cluster_K;
   return config;
 }

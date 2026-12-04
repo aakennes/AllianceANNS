@@ -4,7 +4,9 @@ Use `scripts/search.sh` for an ordinary dataset sweep and `scripts/benchmark.py`
 
 ## Run a formal profile
 
-Supply a local profile and runtime binding containing the binary and input identities, workload, index, quantization source, memory and cache settings, EF grid and repetition policy. Use a new job directory.
+All datasets use the same schema-v3 AllianceANN profile and runtime binding. Start with the [example configuration](../scripts/configs/models/README.md). Set the dataset name, input formats and geometry in the profile, then pin its SHA-256 in the binding.
+
+Supply a local profile and runtime binding containing the binary and input identities, workload, index, quantization source, memory and cache settings, EF grid and repetition policy. Use a new job directory. The planner accepts AllianceANN profiles only. Archived schema-v2 command manifests cannot be used as new profiles.
 
 ```bash
 python3 scripts/benchmark.py --config "$PROFILE" --bindings "$BINDINGS" --plan

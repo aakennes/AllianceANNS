@@ -11,9 +11,40 @@
 #include <fstream>
 #include <limits>
 #include <numeric>
+#include <sstream>
 #include <unistd.h>
 
 namespace alliance {
+namespace {
+// Ranks are local to an owner group. Equal weights retain physical block order.
+void WriteRankedPages(const std::string &prefix, const std::string &graph, size_t header,
+                      size_t bytes, size_t first, size_t count,
+                      const std::vector<size_t> &weights) {
+  std::vector<size_t> order(weights.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::partial_sort(order.begin(), order.begin() + count, order.end(), [&](size_t a, size_t b) {
+    return weights[a] != weights[b] ? weights[a] > weights[b] : a < b;
+  });
+  std::ifstream input(graph, std::ios::binary);
+  std::ofstream pages(prefix + ".pages", std::ios::binary), ids(prefix + ".ids"),
+      checks(prefix + ".checksums");
+  std::vector<char> page(bytes);
+  for (size_t r = 0; r < count; ++r) {
+    const size_t block = first + order[r];
+    input.seekg(header + block * bytes);
+    if (!input.read(page.data(), bytes))
+      throw std::runtime_error("cannot read ranked page");
+    pages.write(page.data(), bytes);
+    ids << block << '\n';
+    checks << block << ' ' << AdaptivePages::Checksum(block, page.data(), bytes) << '\n';
+  }
+  pages.close();
+  ids.close();
+  checks.close();
+  if (!pages || !ids || !checks)
+    throw std::runtime_error("cannot write ranked pages");
+}
+} // namespace
 
 template <typename att_t, typename vec_t>
 void AllianceIndexDisk<att_t, vec_t>::AllocateStaticGroups(const std::vector<LevelRange> &levels,
@@ -265,7 +296,8 @@ void AllianceIndexDisk<att_t, vec_t>::SelectAndMergeStaticNodes(
 template <typename att_t, typename vec_t>
 void AllianceIndexDisk<att_t, vec_t>::PrepareStaticCacheSidecars(
     const std::string &graph, const std::string &sidecar,
-    const std::vector<std::pair<std::string, size_t>> &outputs) {
+    const std::vector<std::pair<std::string, size_t>> &outputs, const std::string &page_directory,
+    size_t page_budget) {
   std::vector<std::filesystem::path> paths;
   for (const auto &[path, budget] : outputs) {
     auto canonical = std::filesystem::weakly_canonical(path);
@@ -294,7 +326,16 @@ void AllianceIndexDisk<att_t, vec_t>::PrepareStaticCacheSidecars(
     throw std::runtime_error("cannot read layout entries");
   const size_t n = curvec_num_, prefix = sizeof(tableint) + sizeof(label_t) + sizeof(att_t);
   const size_t edge_bytes = (M_ + 1) * sizeof(tableint);
-  std::vector<std::vector<size_t>> weights(entries.size(), std::vector<size_t>(n, 0));
+  const bool ranked = !page_directory.empty();
+  std::ostringstream manifest;
+  if (ranked) {
+    if (!outputs.empty() || page_budget < ml_block_size_ ||
+        !std::filesystem::create_directory(page_directory))
+      throw std::invalid_argument("ranked pages need a fresh directory and at least one page");
+    manifest << AdaptivePages::Identity(graph) << '\n'
+             << ml_block_size_ << ' ' << entries.size() << '\n';
+  }
+  std::vector<std::vector<size_t>> weights(entries.size());
   auto scan = [&](size_t li, auto visit) {
     const auto &e = entries[li];
     AioSeqStreamReader input(graph, ml_header_bytes_ + e.region_start_block * ml_block_size_,
@@ -323,6 +364,7 @@ void AllianceIndexDisk<att_t, vec_t>::PrepareStaticCacheSidecars(
   };
   for (size_t li = 0; li < entries.size(); ++li) {
     const auto &e = entries[li];
+    weights[li].resize(ranked ? e.num_blocks : n);
     scan(li, [&](tableint, const char *record) {
       for (layer_t l = e.owner_begin; l <= e.owner_end;
            l += static_cast<layer_t>(ml_layer_stride_)) {
@@ -336,10 +378,30 @@ void AllianceIndexDisk<att_t, vec_t>::PrepareStaticCacheSidecars(
           std::memcpy(&v, edges + j * sizeof(tableint), sizeof(v));
           if (v >= n)
             throw std::runtime_error("invalid layout neighbor");
-          ++weights[li][v];
+          // Summing incoming edges by destination page is equivalent to
+          // summing the in-degrees of all nodes stored on that page.
+          const size_t target =
+              ranked ? size_t(ml_disk_blocks_per_level_[li][v]) - e.region_start_block : v;
+          ++weights[li].at(target);
         }
       }
     });
+    if (ranked) {
+      const size_t count = std::min<size_t>(e.num_blocks, page_budget / ml_block_size_);
+      WriteRankedPages(page_directory + "/" + std::to_string(li), graph, ml_header_bytes_,
+                       ml_block_size_, e.region_start_block, count, weights[li]);
+      manifest << count << '\n';
+      std::vector<size_t>().swap(weights[li]);
+    }
+  }
+  if (ranked) {
+    const auto path = page_directory + "/manifest";
+    std::ofstream output(path + ".tmp");
+    output<<manifest.str();
+    output.close();
+    if(!output) throw std::runtime_error("cannot publish page manifest");
+    std::filesystem::rename(path+".tmp",path);
+    return;
   }
   // The prefix contains only header, per-level maps, and optional vector maps.
   std::ifstream input(sidecar, std::ios::binary);
@@ -508,7 +570,8 @@ AllianceIndexDisk<int, float>::SelectAndMergeStaticNodes(const std::vector<Level
                                                          const std::vector<size_t> &, size_t,
                                                          const std::vector<std::vector<size_t>> *);
 template void AllianceIndexDisk<int, float>::PrepareStaticCacheSidecars(
-    const std::string &, const std::string &, const std::vector<std::pair<std::string, size_t>> &);
+    const std::string &, const std::string &, const std::vector<std::pair<std::string, size_t>> &,
+    const std::string &, size_t);
 template void AllianceIndexDisk<int, float>::AllocateStaticCacheBuffer();
 template void AllianceIndexDisk<int, float>::FillStaticCacheRecord(size_t, tableint, const char *,
                                                                    size_t);

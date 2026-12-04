@@ -107,8 +107,8 @@ static void RunCase(const fs::path &dir, size_t n, size_t d, std::ostream &dump)
   });
   fs::path input = dir / "base.fvecs";
   WriteFvecs(input, base, n, int(d));
-  Index ram(n, d, 8, 24, "l2", (dir / "ram.graph").string(), 2, 0, false);
-  Index stream(n, d, 8, 24, "l2", (dir / "stream.graph").string(), 2, 0, false);
+  Index ram(n, d, 8, 24, "l2", (dir / "ram.graph").string(), 2);
+  Index stream(n, d, 8, 24, "l2", (dir / "stream.graph").string(), 2);
   // Exactly 257 ranks/window: multiple input passes including a short last pass.
   stream.build_config_.build_mem_gb_ =
       double(2 * 257 * d * sizeof(float)) / (1024.0 * 1024.0 * 1024.0);
@@ -205,7 +205,7 @@ static void RunCase(const fs::path &dir, size_t n, size_t d, std::ostream &dump)
   ram.WriteBuildVecFile(base.data(), n);
   GatherCheck(ram, base, duplicates, nullptr, true);
   WriteFvecs(dir / "short.fvecs", base, n - 1, int(d));
-  Index bad(n, d, 8, 24, "l2", (dir / "bad.graph").string(), 2, 0, false);
+  Index bad(n, d, 8, 24, "l2", (dir / "bad.graph").string(), 2);
   Throws([&] { bad.PopulateElements((dir / "short.fvecs").string(), attrs.data(), n); },
          "premature EOF");
   dump << n << ' ' << d << ' ' << expected.size() << ' ' << Digest(expected)

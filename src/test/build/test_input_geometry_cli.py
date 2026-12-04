@@ -31,17 +31,17 @@ def invoke(args, log, timeout):
 
 def common_args(binary, fixture, page):
     return [binary, '--baseatt', fixture / 'attr', '--m', 32, '--efc', 64,
-            '--o', 4, '--wp', 6, '--win_anchor', 'top', '--node_page_bytes', page,
+            '--o', 4, '--node_page_bytes', page,
             '--threads', 2, '--build_mem_gb', 1, '--resident_builder', 'left_stream',
-            '--resident_batch', 16, '--wow_efc', 64, '--wow_thresh', 256,
+            '--resident_batch', 16, '--wow_thresh', 256,
             '--cluster_builder', 'wow', '--cluster_partition', 'vamana',
-            '--cluster_K', 2, '--cluster_wow_efc', 64]
+            '--cluster_K', 2]
 
 
 def check_vectors(out, rows, dim, page, count):
     meta = (out / 'meta').read_bytes()
     header = struct.unpack_from('<11Q', meta)
-    assert (header[0], header[1], header[2], header[6], header[9]) == (count, dim, 6, count, page), header
+    assert (header[0], header[1], header[2], header[6], header[9]) == (count, dim, 0, count, page), header
     pos = 88 + header[10] * 8
     labels = struct.unpack_from('<' + 'Q' * count, meta, pos)
     pos += count * 12
@@ -51,7 +51,7 @@ def check_vectors(out, rows, dim, page, count):
     assert len(graph) == 8192 + count * page and len(vectors) == count * page
     for rank, node in enumerate(order):
         expected = rows[labels[node]]
-        offset = 8192 + rank * page + 7 * (2 * 32 + 1) * 4
+        offset = 8192 + rank * page + (header[2] + 1) * (2 * 32 + 1) * 4
         assert graph[offset:offset + dim * 4] == expected
         assert vectors[rank * page:rank * page + dim * 4] == expected
 
@@ -91,7 +91,7 @@ def run(binary, root):
             bad[bad.index('--meta_file') + 1] = str(out / 'bad12meta')
             rejected = invoke(bad, out / 'invalid_page.log', 30)
             assert rejected.returncode != 0 and not (out / 'bad12').exists()
-            cases.append(dict(format=fmt, dim=dim, page_bytes=page, wp=6, vectors=count,
+            cases.append(dict(format=fmt, dim=dim, page_bytes=page, wp=0, vectors=count,
                               all_vectors_equal=True, resume_equal=True))
 
         if dim == 1536:

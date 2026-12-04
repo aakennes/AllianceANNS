@@ -143,7 +143,7 @@ def prepare(args):
         raise ValueError("budgets must contain positive byte counts")
     if args.print_sidecar and len(budgets) != 1:
         raise ValueError("print_sidecar requires a single budget")
-    if args.query_limit < 0 or args.prefilter_threshold < 0:
+    if args.query_limit < 0 or (args.prefilter_threshold is not None and args.prefilter_threshold < 0):
         raise ValueError("query_limit and prefilter_threshold must be nonnegative")
     if args.static_cache_use_landing and not (args.static_landing_file or args.static_landing_query_rng or args.query_rng):
         raise ValueError("weighted mode needs query_rng, static_landing_query_rng or static_landing_file")
@@ -180,8 +180,10 @@ def prepare(args):
                 command = [str(collector), "--graph_file", args.graph_file, "--meta_file", args.meta_file,
                            "--query_rng", str(ranges), "--out_file", str(stage / "landing.bin"),
                            "--report_file", str(stage / "routing.json"), "--space", args.space,
-                           "--filter_mode", args.filter_mode, "--prefilter_threshold", str(args.prefilter_threshold),
+                           "--filter_mode", args.filter_mode,
                            "--query_limit", str(args.query_limit), "--can_prefilter", str(can_prefilter).lower()]
+                if args.prefilter_threshold is not None:
+                    command.extend(["--prefilter_threshold", str(args.prefilter_threshold)])
                 execute(command, stage)
                 values = histogram(stage / "landing.bin")
                 routing = json.loads((stage / "routing.json").read_text())
@@ -239,7 +241,7 @@ def parser():
     p.add_argument("--static_landing_query_rng")
     p.add_argument("--static_landing_file")
     p.add_argument("--filter_mode", choices=("auto", "graph", "prefilter", "legacy"), default="auto")
-    p.add_argument("--prefilter_threshold", type=int, default=8192)
+    p.add_argument("--prefilter_threshold", type=int)
     p.add_argument("--query_limit", type=int, default=0)
     p.add_argument("--print_sidecar", action="store_true")
     p.add_argument("--dry_run", action="store_true")

@@ -250,7 +250,7 @@ int main(int argc, char **argv) {
       alliance::disk_build::ClusterWowGraph<decltype(distance)> wow(
           group.ranks.data(), count, options.degree, half, distance);
       for (size_t i = 0; i < count; ++i) wow.Seed(i, {});
-      wow.Build(options.efc, 1, options.threads);
+      wow.Build(options.efc, options.threads);
       group.edges.assign((group.last - group.first + 1) * count * options.degree, Navigation::invalid);
       for (size_t layer = group.first; layer <= group.last; ++layer) {
         size_t total = 0, isolated = 0;

@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "shuffle/shuffle.hpp"
 #include "shuffle/layout.hpp"
 #include "index/index_disk.hpp"
@@ -157,7 +158,8 @@ static void Run(const fs::path &output) {
     const auto folder = output / std::to_string(n);
     fs::create_directory(folder);
     auto idx = std::make_unique<Index>(std::max(n, size_t(1)), 128, 8, 24, "l2",
-                                       (folder / "source.graph").string(), 2, 5, false);
+                                       (folder / "source.graph").string(), 2,
+                                       alliance::test::BottomWindows(n, 2, 5));
     if (n) {
       std::vector<float> values(n * 128);
       std::vector<int> attributes(n);

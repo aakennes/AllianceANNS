@@ -130,7 +130,8 @@ def checked_verification(value):
         raise RuntimeError("build verifier did not return complete acceptance evidence")
     if value["vectors"] <= 0 or value["dimensions"] <= 0 or value["max_layer"] < 0:
         raise RuntimeError("invalid completed build geometry")
-    if value["max_layer"] == 0:
+    if value["max_layer"] == 0 and not (
+            value.get("left_stream") is True and value.get("left_stream_complete") is True):
         raise RuntimeError("max_layer=0 requires independent build-completion proof; "
                            "the default completed_layer=0 cannot prove layer 0 was built; retaining artifacts")
     if value["completed_layer"] != value["max_layer"]:

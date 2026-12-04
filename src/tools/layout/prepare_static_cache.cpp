@@ -4,7 +4,7 @@
 
 int main(int argc, char **argv) {
   try {
-    std::string graph, meta, ml_graph, ml_meta, out, space = "l2", budgets, landing;
+    std::string graph, meta, ml_graph, ml_meta, out, space = "l2", budgets, landing, pages;
     for (int i = 1; i < argc; ++i) {
       const std::string key = argv[i];
       if (i + 1 >= argc)
@@ -18,6 +18,8 @@ int main(int argc, char **argv) {
         ml_graph = value;
       else if (key == "--ml_meta_file")
         ml_meta = value;
+      else if (key == "--out_pages")
+        pages = value;
       else if (key == "--out_prefix")
         out = value;
       else if (key == "--space")
@@ -29,11 +31,11 @@ int main(int argc, char **argv) {
       else
         throw std::invalid_argument("unknown argument: " + key);
     }
-    if (graph.empty() || meta.empty() || ml_graph.empty() || ml_meta.empty() || out.empty() ||
-        budgets.empty())
+    if (graph.empty() || meta.empty() || ml_graph.empty() || ml_meta.empty() ||
+        (out.empty() == pages.empty()) || budgets.empty())
       throw std::invalid_argument(
           "Usage: alliance_prepare_static_cache --graph_file PATH --meta_file PATH "
-          "--ml_graph_file PATH --ml_meta_file PATH --out_prefix PATH --budgets BYTES[,BYTES...] "
+          "--ml_graph_file PATH --ml_meta_file PATH (--out_prefix PATH | --out_pages DIR) --budgets BYTES[,BYTES...] "
           "[--space l2|ip] [--static_landing_file PATH]");
     std::vector<std::pair<std::string, size_t>> outputs;
     std::istringstream parts(budgets);
@@ -59,7 +61,14 @@ int main(int argc, char **argv) {
       if (!in)
         throw std::runtime_error("truncated landing histogram");
     }
-    index.PrepareStaticCacheSidecars(ml_graph, ml_meta, outputs);
+    if (pages.empty()) {
+      index.PrepareStaticCacheSidecars(ml_graph, ml_meta, outputs);
+    } else {
+      if (outputs.size() != 1 || !landing.empty())
+        throw std::invalid_argument(
+            "ranked pages need one budget; select initialization at search");
+      index.PrepareStaticCacheSidecars(ml_graph, ml_meta, {}, pages, outputs.front().second);
+    }
     return 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << std::endl;

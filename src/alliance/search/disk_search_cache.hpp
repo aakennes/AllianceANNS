@@ -13,6 +13,27 @@ auto AllianceIndexDisk<att_t, vec_t>::StaticCacheLookup(tableint id, layer_t lay
     -> DynamicBlockCache::Entry {
   DynamicBlockCache::Entry e;
   e.found = false;
+  if (adaptive_pages_.Enabled()) {
+    const size_t level = ml_layer_to_level_.at(layer);
+    if (level >= ml_levels_.size())
+      return e;
+    const auto *page = adaptive_pages_.Find(level, ml_disk_blocks_per_level_[level][id]);
+    if (!page)
+      return e;
+    const size_t record = ml_record_size_per_level_[level];
+    for (size_t offset = 0; offset + record <= ml_block_size_; offset += record) {
+      tableint stored;
+      std::memcpy(&stored, page + offset, sizeof(stored));
+      if (stored == id) {
+        e.found = true;
+        e.data = page + offset;
+        e.layer_begin = ml_levels_[level].layer_begin;
+        e.layer_end = ml_levels_[level].layer_end;
+        return e;
+      }
+    }
+    throw std::runtime_error("cached page does not contain the requested node");
+  }
   if (!static_cache_loaded_ || static_cache_buf_ == nullptr)
     return e;
   if (static_node_lookup_.Wide()) {

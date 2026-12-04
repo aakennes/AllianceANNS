@@ -15,6 +15,8 @@ def run(binary, args, expected=None):
 def main(binary):
     help_text = run(binary, ["--help"]).stdout
     assert "nlist 256" in help_text and "level_k 2" in help_text
+    assert all(flag not in help_text for flag in ("--method", "--multi_level", "--shuffle_mem_gb"))
+    run(binary, ["--method", "affinitymargo", "--multi_level", "--help"])
     required = ["--graph_file", "/absent/input", "--meta_file", "/absent/meta",
                 "--out_graph_file", "/absent/output", "--out_meta_file", "/absent/output.meta"]
     for key in ("--graph_file", "--block_size", "--method", "--move_margin"):
@@ -36,7 +38,7 @@ def main(binary):
         (["--shuffle_o", "3"], "shuffle_o"),
         (["--shuffle_threads", "257"], "shuffle_threads"),
         (["--affinity_batch_size", "0"], "affinity_batch_size"),
-        (["--shuffle_mem_gb", "nan"], "finite"),
+        (["--shuffle_mem_gb", "1"], "--shuffle_memory_mib"),
         (["--shuffle_storage", "mmap"], "shuffle_storage"),
         (["--shuffle_storage", "external"], "requires"),
         (["--shuffle_storage", "auto"], "requires"),

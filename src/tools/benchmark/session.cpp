@@ -45,7 +45,6 @@ void ValidateFormalOptions(const DiskSearchConfig &o, const Protocol &protocol) 
   Require(o.ml_cache_bytes == protocol.dynamic_budget && o.ml_cache_policy == "fifo" &&
               o.process_memory_budget_bytes == 0,
           "explicit dynamic cache and RSS protocol");
-  Require(!o.recall_stop, "formal driver requires noninterleaved rerank and a complete EF plan");
   Require(o.filter_mode == "graph" || o.filter_mode == "auto" || o.filter_mode == "prefilter",
           "explicit routing required");
 }

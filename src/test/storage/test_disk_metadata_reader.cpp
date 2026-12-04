@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "storage/disk_metadata.hpp"
 #include <algorithm>
@@ -283,7 +284,7 @@ static void VerifyEmptyIndex(const fs::path &root) {
   const auto meta = (root / "empty_meta").string();
   const auto saved = (root / "empty_roundtrip").string();
   {
-    Index empty(5, 64, 2, 32, "l2", graph, 4, 2, false, 2, 8192);
+    Index empty(5, 64, 2, 32, "l2", graph, 4, alliance::test::BottomWindows(5, 4, 2, 2), 8192);
     empty.Save(meta);
   }
   {

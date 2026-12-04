@@ -216,8 +216,8 @@ class DiskScripts(unittest.TestCase):
         for ds, prefix in [('arxiv','wp1'), ('sift1m','sift_wp1')]:
             row = self.build(ds, '--dry_run', '--out_dir', '/tmp/out dir')[0]
             self.assertIn('/tmp/out dir/'+prefix+'_graph.bin', row)
-            for key, val in [('--m','32'),('--efc','256'),('--wp','5'),('--o','4'),
-                             ('--build_mem_gb','1.0'),('--win_anchor','top'),
+            for key, val in [('--m','32'),('--efc','256'),('--o','4'),
+                             ('--build_mem_gb','1.0'),
                              ('--resident_builder','left_stream'),('--resident_batch','256')]:
                 self.assertEqual(row[row.index(key)+1],val)
         self.build('arxiv','--dry_run','--threads', exit=2)

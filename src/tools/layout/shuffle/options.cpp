@@ -1,6 +1,5 @@
 #include "layout/shuffle/options.hpp"
 #include <cstdint>
-#include <cmath>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -55,9 +54,7 @@ Options Options::Parse(int argc, char **argv) {
     else if (key == "--space")
       o.space = value;
     else if (key == "--method") {
-      if (value == "affinitymargo")
-        o.method = alliance::ShuffleMethod::AffinityMargo;
-      else
+      if (value != "affinitymargo")
         throw std::invalid_argument("retired or unknown shuffle method: " + value);
     } else if (key == "--block_size")
       o.ordering.block_size = Integer(key, value);
@@ -95,12 +92,8 @@ Options Options::Parse(int argc, char **argv) {
     else if (key == "--shuffle_o")
       o.levels.shuffle_o = Integer(key, value);
     else if (key == "--shuffle_mem_gb") {
-      size_t used = 0;
-      o.memory_observation_gib = std::stod(value, &used);
-      if (used != value.size() || !std::isfinite(o.memory_observation_gib) ||
-          o.memory_observation_gib < 0)
-        throw std::invalid_argument(
-            "shuffle_mem_gb must be finite and nonnegative; observation only");
+      throw std::invalid_argument(
+          "Remove --shuffle_mem_gb. Set --shuffle_memory_mib for a packing budget.");
     } else if (key == "--static_cache_budget" && Integer(key, value) == 0) {
       // Zero requests a layout without an embedded static cache.
     } else if (key == "--move_margin" || key == "--min_colocatable_for_bnf" ||
@@ -112,11 +105,12 @@ Options Options::Parse(int argc, char **argv) {
   if (o.help) {
     std::cout
         << "alliance_shuffle_disk --graph_file PATH --meta_file PATH --out_graph_file PATH --out_meta_file PATH\n"
-           "  [--method affinitymargo] [--block_size 4096] [--vector_block_size 0]\n"
+           "  [--block_size 4096] [--vector_block_size 0]\n"
            "  [--cids FILE] [--nlist 256] [--level_k 2] [--level_m 2] [--shuffle_o 2]\n"
            "  [--shuffle_threads 1] [--diagnostics]\n"
-           "  [--shuffle_storage memory|external|auto] [--shuffle_memory_mib N (selection/admission budget)]\n"
-           "  [--space l2|ip] [--shuffle_mem_gb 0 (observation only)]\n"
+           "  [--shuffle_storage memory|external|auto] [--shuffle_memory_mib N (planning budget, MiB)]\n"
+           "  [--space l2|ip]\n"
+           "Memory ordering is the native default. Auto and external require a budget.\n"
            "Outputs must be absent and share a directory. Completion: GRAPH.completion.json\n";
     return o;
   }
@@ -125,9 +119,9 @@ Options Options::Parse(int argc, char **argv) {
   if (o.space != "l2" && o.space != "ip")
     throw std::invalid_argument("space must be l2 or ip");
   if (o.ordering.storage != alliance::ShuffleStorage::Memory &&
-      (!o.ordering.memory_limit_bytes || o.method != alliance::ShuffleMethod::AffinityMargo))
+      !o.ordering.memory_limit_bytes)
     throw std::invalid_argument(
-        "auto/external storage requires affinitymargo and --shuffle_memory_mib");
+        "auto/external storage requires --shuffle_memory_mib");
   Page(o.ordering.block_size, false);
   Page(o.vector_block_size, true);
   if (!o.levels.level_k || o.levels.level_k > 65536 || o.levels.level_m > 65536 ||

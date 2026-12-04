@@ -50,10 +50,10 @@ Run from the repository root in Bash. The fixture generator creates vectors, att
 ```bash
 bin="$PWD/build/bin"
 run="$PWD/runs/quick-start"
-python3 scripts/examples/build_shuffle_smoke.py --bin "$bin" --output "$run" --no-raw
+python3 scripts/examples/build_shuffle_smoke.py --bin "$bin" --output "$run"
 ```
 
-Use the 384-dimensional fixture for a single-threaded inner-product search. Prepare its navigation graph once, then search the shuffled layout.
+Use the 384-dimensional fixture for a single-threaded inner-product search. The example overrides the cutoff at 256 matches to exercise graph search on this small fixture. Prepare its navigation graph once, then search the shuffled layout.
 
 ```bash
 d="$run/arxiv2m"
@@ -61,12 +61,12 @@ index=(--graph_file "$d/graph.bin" --meta_file "$d/meta.bin"
        --ml_graph_file "$d/ml_graph.bin" --ml_meta_file "$d/ml_graph.bin.layout" --space ip)
 
 "$bin/alliance_prepare_navigation" "${index[@]}" --output "$d/navigation.bin" \
-    --nodes 48,96,192 --degree 8 --efc 32 --threads 1
+    --nodes 192 --degree 8 --efc 32 --threads 1
 
 "$bin/alliance_search_disk" "${index[@]}" --navigation_file "$d/navigation.bin" \
     --entry_sampling navigation --query_vec "$d/query.fvecs" --query_rng "$d/ranges.bin" \
     --gt_file "$d/gt.ivecs" --k 10 --efs_list 10,20,30,50,100 --pipeline 1 \
-    --filter_mode graph --threads 1 --beam_width 8 --rerank_beam_width 8 \
+    --filter_mode auto --prefilter_threshold 256 --threads 1 --beam_width 8 --rerank_beam_width 8 \
     --rabitq_bits 3 --rabitq_centroids "$d/centroids.fvecs" --rabitq_cids "$d/cids.ivecs"
 ```
 
@@ -76,4 +76,4 @@ After build and shuffle, `$run/completion.json` reports `"status": "passed"`. Se
 
 Start with the [Arxiv2M configuration templates](scripts/configs/models/README.md) and bind your vectors, attributes, query ranges and ground truth. Run `scripts/build.sh` to construct the graph and `scripts/shuffle.sh` to export its SSD layout. Prepare navigation for that layout with `alliance_prepare_navigation`. For the configuration-driven search, export the RaBitQ checkpoint with `alliance_prepare_quantization`, bind its fingerprint, then run `scripts/search.sh`. The [dataset guide](docs/usage.md) lists the inputs and stage commands.
 
-For layout regression tests, run `ctest --test-dir build -L layout --output-on-failure`. For formal measurements with pinned inputs, use `scripts/benchmark.py` and the [benchmark guide](docs/benchmark.md). Some protocol tests require local dataset profiles.
+For layout regression tests, run `ctest --test-dir build -L layout --output-on-failure`. For formal measurements with pinned inputs, use `scripts/benchmark.py` and the [benchmark guide](docs/benchmark.md).

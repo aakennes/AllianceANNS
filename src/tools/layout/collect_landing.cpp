@@ -1,4 +1,5 @@
 #include "index/index_disk.hpp"
+#include "search/search_route.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -13,7 +14,8 @@
 int main(int argc, char **argv) {
   try {
     std::string graph, meta, ranges, output, report, space = "l2", mode = "auto";
-    size_t threshold = 8192, limit = 0;
+    alliance::DiskSearchPolicy policy;
+    size_t limit = 0;
     bool can_prefilter = true;
     auto number = [](const std::string &s) {
       if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos)
@@ -26,7 +28,7 @@ int main(int argc, char **argv) {
         std::cout
             << "alliance_collect_landing --graph_file FILE --meta_file FILE --query_rng FILE "
                "--out_file FILE --report_file FILE [--space ip|l2] [--filter_mode auto|graph|prefilter|legacy] "
-               "[--prefilter_threshold 8192] [--query_limit 0] [--can_prefilter true|false]\n";
+               "[--prefilter_threshold N] [--query_limit 0] [--can_prefilter true|false]\n";
         return 0;
       }
       if (i + 1 >= argc)
@@ -47,7 +49,7 @@ int main(int argc, char **argv) {
       else if (key == "--filter_mode")
         mode = value;
       else if (key == "--prefilter_threshold")
-        threshold = number(value);
+        policy.prefilter_threshold = number(value);
       else if (key == "--query_limit")
         limit = number(value);
       else if (key == "--can_prefilter") {
@@ -64,7 +66,10 @@ int main(int argc, char **argv) {
       throw std::invalid_argument("invalid filter_mode");
     if (space != "ip" && space != "l2")
       throw std::invalid_argument("space must be ip or l2");
-    if (mode == "auto" && !threshold)
+    using Mode = alliance::DiskSearchPolicy::FilterMode;
+    policy.filter_mode = mode == "auto" ? Mode::Auto : mode == "graph" ? Mode::Graph
+                                     : mode == "prefilter" ? Mode::Prefilter : Mode::Legacy;
+    if (mode == "auto" && policy.prefilter_threshold == 0)
       throw std::invalid_argument("auto threshold must be positive");
     if (mode == "prefilter" && !can_prefilter)
       throw std::invalid_argument("prefilter requires ML vectors");
@@ -81,6 +86,7 @@ int main(int argc, char **argv) {
     std::vector<uint64_t> histogram(static_cast<size_t>(index.cur_max_layer_) + 1, 0);
     const size_t available = bytes / (2 * sizeof(int32_t)),
                  nq = limit ? std::min(limit, available) : available;
+    const auto windows = alliance::LandingWindows::FromIndex(index);
     uint64_t empty = 0, prefilter = 0, legacy = 0, graph_count = 0;
     std::ifstream input(ranges, std::ios::binary);
     for (size_t i = 0; i < nq; ++i) {
@@ -95,15 +101,17 @@ int main(int argc, char **argv) {
       const auto ranks = index.order_table_->GetRankRange(
           {bounds[0], 0}, {bounds[1], std::numeric_limits<alliance::label_t>::max()});
       const size_t card = ranks.second - ranks.first;
-      if (!card) {
+      const auto route = alliance::ResolveRangeRoute(policy, card, false, can_prefilter,
+                                                    index.vec_file_available_, windows);
+      if (route == alliance::RangeSearchRoute::Empty) {
         ++empty;
         continue;
       }
-      if (mode == "prefilter" || (mode == "auto" && can_prefilter && card <= threshold)) {
+      if (route == alliance::RangeSearchRoute::Prefilter) {
         ++prefilter;
         continue;
       }
-      if (mode == "legacy" && index.vec_file_available_ && card < index.window_size_[0]) {
+      if (route == alliance::RangeSearchRoute::LegacyExact) {
         ++legacy;
         continue;
       }
@@ -124,6 +132,11 @@ int main(int argc, char **argv) {
       throw std::runtime_error("cannot write landing histogram");
     std::ofstream json(report);
     json << "{\"schema_version\":1,\"query_count\":" << nq << ",\"available_queries\":" << available
+         << ",\"bottom_window\":" << windows.bottom
+         << ",\"next_window\":" << windows.next
+         << ",\"threshold_source\":\"" << (policy.prefilter_threshold ? "explicit" : "logical_l0")
+         << "\""
+         << ",\"prefilter_threshold\":" << windows.InclusiveCutoff(policy)
          << ",\"graph_queries\":" << graph_count << ",\"prefilter_queries\":" << prefilter
          << ",\"empty_queries\":" << empty << ",\"legacy_bruteforce_queries\":" << legacy
          << ",\"nodes\":" << index.curvec_num_ << ",\"histogram\":[";

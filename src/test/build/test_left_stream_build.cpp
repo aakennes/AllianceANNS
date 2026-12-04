@@ -1,5 +1,6 @@
 // Check persisted LeftStream records and actual kernel IO coverage, independent
 // of the graph's internal counters. Cases cross batches, wraps and short tails.
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "disk_build/stages/execute.hpp"
 #include "support/disk_build_test_peer.hpp"
@@ -133,11 +134,10 @@ static void RunBoundary(const fs::path &root, size_t n, size_t batch, alliance::
   std::vector<float> base;
   std::vector<int> attrs;
   FixtureData(n, d, base, attrs);
-  Index index(n, d, m, 24, metric, graph, 2, 2, false, 32);
+  Index index(n, d, m, 24, metric, graph, 2, alliance::test::BottomWindows(n, 2, 2, 32));
   Check(index.build_config_.left_stream_build_, "fresh build did not default to LeftStream");
   index.build_config_.left_stream_batch_ = batch;
   index.build_config_.merge_build_threads_ = threads;
-  index.build_config_.wow_efc_ = 24;
   index.PopulateElements(base.data(), attrs.data(), n);
   index.graph_file_->Sync();
   Check(!index.left_stream_complete_, "fresh input is marked complete");
@@ -186,7 +186,7 @@ static void Lifecycle(const fs::path &root) {
   std::vector<int> attrs;
   FixtureData(n, d, base, attrs);
   const auto graph = (root / "lifecycle").string(), meta = graph + ".meta";
-  Index index(n, d, 8, 24, "l2", graph, 2, 2, false, 32);
+  Index index(n, d, 8, 24, "l2", graph, 2, alliance::test::BottomWindows(n, 2, 2, 32));
   index.build_config_.wow_threshold_ = 128;
   index.build_config_.left_stream_batch_ = 17;
   // Search compatibility needs the same real quantization setup as production.
@@ -290,7 +290,8 @@ static void FailureCheckpoints(const fs::path &root) {
   // Index owns a large fixed lock array; heap ownership keeps this multi-load
   // lifecycle test within the normal process stack limit.
   auto fresh = [&] {
-    auto index = std::make_unique<Index>(n, d, 8, 24, "l2", graph, 2, 3, false, 32);
+    auto index = std::make_unique<Index>(n, d, 8, 24, "l2", graph, 2,
+                                         alliance::test::BottomWindows(n, 2, 3, 32));
     index->build_config_.wow_threshold_ = 64;
     index->build_config_.left_stream_batch_ = 17;
     index->PopulateElements(base.data(), attrs.data(), n);

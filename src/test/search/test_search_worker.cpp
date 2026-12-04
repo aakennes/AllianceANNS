@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "search/search_route.hpp"
 #include "shuffle/layout.hpp"
@@ -37,28 +38,44 @@ static void TestRoutes() {
   using Route = RangeSearchRoute;
   for (auto mode : {Mode::Legacy, Mode::Graph, Mode::Prefilter, Mode::Auto}) {
     policy.filter_mode = mode;
-    Check(ResolveRangeRoute(policy, 0, false, false, false, 32) == Route::Empty, "empty route");
-    Check(ResolveRangeRoute(policy, 40, true, false, false, 32) == Route::Empty, "reversed route");
+    Check(ResolveRangeRoute(policy, 0, false, false, false, {32, 128}) == Route::Empty, "empty route");
+    Check(ResolveRangeRoute(policy, 40, true, false, false, {32, 128}) == Route::Empty, "reversed route");
   }
   policy.filter_mode = Mode::Auto;
+  const LandingWindows arxiv{2089, 8356};
+  Check(arxiv.InclusiveCutoff(policy) == 4177, "strict geometric cutoff");
+  Check(ResolveRangeRoute(policy, 4177, false, true, true, arxiv) == Route::Prefilter,
+        "last logical L0 query");
+  Check(ResolveRangeRoute(policy, 4178, false, true, true, arxiv) == Route::Graph,
+        "equal ratios land on L1");
+  Check(ResolveRangeRoute(policy, 4179, false, true, true, arxiv) == Route::Graph,
+        "above the geometric boundary");
+  const LandingWindows irregular{32, 64};
+  Check(irregular.InclusiveCutoff(policy) == 45 && irregular.LandsOnBottom(45) &&
+            !irregular.LandsOnBottom(46), "non-square product");
+  Check(LandingWindows{256, 0}.InclusiveCutoff(policy) == 256, "single layer");
+  const size_t large = size_t{1} << 32;
+  Check(LandingWindows{large, 4 * large}.InclusiveCutoff(policy) == 2 * large - 1,
+        "window product exceeds 64 bits");
   policy.prefilter_threshold = 32;
-  Check(ResolveRangeRoute(policy, 32, false, true, true, 64) == Route::Prefilter,
+  Check(arxiv.InclusiveCutoff(policy) == 32, "explicit cutoff overrides window geometry");
+  Check(ResolveRangeRoute(policy, 32, false, true, true, {64, 128}) == Route::Prefilter,
         "inclusive auto threshold");
-  Check(ResolveRangeRoute(policy, 33, false, true, true, 64) == Route::Graph,
+  Check(ResolveRangeRoute(policy, 33, false, true, true, {64, 128}) == Route::Graph,
         "auto ignores raw fallback");
-  Check(ResolveRangeRoute(policy, 8, false, false, true, 64) == Route::Graph,
+  Check(ResolveRangeRoute(policy, 8, false, false, true, {64, 128}) == Route::Graph,
         "auto without ML vectors");
   policy.filter_mode = Mode::Legacy;
-  Check(ResolveRangeRoute(policy, 31, false, true, true, 32) == Route::LegacyExact,
+  Check(ResolveRangeRoute(policy, 31, false, true, true, {32, 128}) == Route::LegacyExact,
         "legacy fallback");
-  Check(ResolveRangeRoute(policy, 32, false, true, true, 32) == Route::Graph,
+  Check(ResolveRangeRoute(policy, 32, false, true, true, {32, 128}) == Route::Graph,
         "legacy strict threshold");
   policy.filter_mode = Mode::Graph;
-  Check(ResolveRangeRoute(policy, 8, false, true, true, 32) == Route::Graph, "forced graph");
+  Check(ResolveRangeRoute(policy, 8, false, true, true, {32, 128}) == Route::Graph, "forced graph");
   policy.filter_mode = Mode::Prefilter;
   bool caught = false;
   try {
-    ResolveRangeRoute(policy, 8, false, false, true, 32);
+    ResolveRangeRoute(policy, 8, false, false, true, {32, 128});
   } catch (const std::invalid_argument &) {
     caught = true;
   }
@@ -145,7 +162,7 @@ int main() {
       }
     }
     const auto graph = (scratch.path / "graph").string(), ml = (scratch.path / "ml").string();
-    Index index(n, d, 8, 32, "l2", graph, 2, 2, false, 32);
+    Index index(n, d, 8, 32, "l2", graph, 2, alliance::test::BottomWindows(n, 2, 2, 32));
     index.InitRaBitQ(centers, cids, "l2", 1);
     index.Build(vectors.data(), attrs.data(), n, 1);
     LayoutExportConfig cfg;

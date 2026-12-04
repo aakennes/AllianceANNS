@@ -14,13 +14,18 @@ from benchlib.validation import ValidationError
 from test_benchmark_validation import Fixture
 
 
+MODEL = Path(__file__).resolve().parents[1] / 'configs/models/arxiv2m'
+
+
 class DatasetTests(unittest.TestCase):
     def test_profile_pins_driver_assets_and_allows_ef_below_k(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            profile = json.loads((Path(__file__).resolve().parents[1] / 'configs/datasets/laion10m.json').read_text())
+            profile = json.loads((MODEL / 'arxiv2m_observer.json').read_text())
+            profile.update(dataset='fixture', workloads={'mixed': {}})
             p = profile['defaults']
-            p.update(queries=2, quantization_source='meta', navigation=False,
+            p['shape']['wp'] = 0
+            p.update(queries=2, warmup_batches=0, quantization_source='meta', navigation=False,
                      aggregation={'policy':'mean','repeats':1})
             p['shape'].update(vectors=4,dimensions=2,max_layer=0)
             p['cache']['static_bytes'] = 0
@@ -154,25 +159,36 @@ class DatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValidationError,'vector block size'):
                 f.verify()
 
-    def test_profiles_keep_arxiv_and_laion_protocols_distinct(self):
-        directory=Path(__file__).resolve().parents[1]/'configs/datasets'
-        arxiv=json.loads((directory/'arxiv2m_observer.json').read_text())['defaults']
-        laion=json.loads((directory/'laion10m.json').read_text())['defaults']
-        self.assertEqual(arxiv['shape']['centroids'],256)
-        self.assertEqual(laion['shape']['centroids'],128)
-        self.assertTrue(arxiv['cache']['clear_per_query'])
-        self.assertFalse(laion['cache']['clear_per_query'])
-        self.assertEqual(arxiv['batch_order'],'ef_then_repeat')
-        self.assertEqual(laion['batch_order'],'repeat_then_ef')
-        self.assertEqual(arxiv['memory']['mode'],'whole_process')
-        self.assertEqual(laion['memory']['mode'],'phase')
-        self.assertTrue(arxiv['navigation'])
-        self.assertEqual(arxiv['entry'],dict(sampling='range',samples=0,count=0))
-        self.assertFalse(laion['navigation'])
-        self.assertEqual(laion['entry'],dict(sampling='guided',samples=256,count=4))
-        archived=json.loads((directory.parent/'reference/arxiv2m_navigation_observer.json').read_text())['defaults']
-        self.assertTrue(archived['navigation'])
+    def test_dataset_name_does_not_select_a_different_search_protocol(self):
+        profile = json.loads((MODEL / 'arxiv2m_observer.json').read_text())
+        bindings = json.loads((MODEL / 'arxiv2m_runtime.example.json').read_text())
+        # Exercise an L2 index with different adjacency and vector page sizes.
+        defaults = profile['defaults']
+        defaults.update(metric='l2', bits=1, queries=6734)
+        defaults['shape'].update(vectors=7414023, dimensions=1536, centroids=128,
+                                 edge_bytes=4096, vector_bytes=8192)
+        with tempfile.TemporaryDirectory() as tmp:
+            config, runtime = Path(tmp) / 'profile.json', Path(tmp) / 'bindings.json'
+            curves = []
+            for dataset in ('fixture', 'caselaw'):
+                profile['dataset'] = dataset
+                config.write_text(json.dumps(profile))
+                bindings['profile_sha256'] = digest_file(config)
+                runtime.write_text(json.dumps(bindings))
+                spec = build_experiment(config, runtime)
+                validate_spec(spec)
+                self.assertEqual(spec['dataset'], dataset)
+                curves.append(spec['curves'])
+            self.assertEqual(curves[0], curves[1])
+            for curve in curves[0]:
+                argv = curve['argv']
+                self.assertEqual(curve['shape']['vector_bytes'], 8192)
+                self.assertEqual(curve['metric'], 'l2')
+                self.assertIn('--navigation_file', argv)
+                self.assertIn('--ml_cache_total_bytes', argv)
+                self.assertNotIn('--ml_cache_bytes', argv)
+                self.assertNotIn('--prefilter_threshold', argv)
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     unittest.main()

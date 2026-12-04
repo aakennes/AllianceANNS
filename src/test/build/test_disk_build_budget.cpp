@@ -1,6 +1,7 @@
 // Exercise budget decisions without allocating dataset-sized graph/vector arrays.
 // The tiny backing index only provides a valid object lifetime. The planner reads
 // explicitly configured metadata; CLI tests separately exercise actual builds.
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "disk_build/memory/index_adapter.hpp"
 #include <algorithm>
@@ -31,9 +32,11 @@ static void Configure(Index &index, size_t n, size_t dim, size_t degree, int thr
   index.M_ = degree;
   index.o_ = variant % 2 ? 4 : 2;
   const size_t depths[] = {0, 3, 5};
-  index.enum_threshold_ = variant % 2 ? 2048 : 64;
-  const auto ladder = alliance::BuildWindowLadder(n, index.o_, depths[variant % 3],
-                                                  index.enum_threshold_, degree, anchor, false);
+  const size_t fixture_base = variant % 2 ? 2048 : 64;
+  const auto depth = depths[variant % 3];
+  const auto ladder = anchor == alliance::WindowAnchor::kTop
+                          ? alliance::test::TopWindows(n, index.o_, depth, degree)
+                          : alliance::test::BottomWindows(n, index.o_, depth, fixture_base);
   index.wp_ = ladder.wp;
   index.window_size_ = ladder.window_size;
   index.win_anchor_ = anchor;
@@ -57,7 +60,7 @@ static void Dump(std::ostream &out, size_t id, size_t n, const Index &index,
   out << std::hexfloat << id << ' ' << n << ' ' << index.vec_d_ << ' ' << index.M_ << ' '
       << index.o_ << ' ' << index.wp_ << ' ' << index.build_config_.merge_build_threads_ << ' '
       << index.build_config_.build_mem_gb_ << ' ' << index.node_disk_bytes_ << ' '
-      << index.enum_threshold_ << ' ' << index.build_config_.left_stream_batch_ << ' '
+      << index.window_size_.front() << ' ' << index.build_config_.left_stream_batch_ << ' '
       << index.build_config_.wow_threshold_ << ' ' << index.build_config_.cluster_balance_ << ' '
       << index.build_config_.cluster_K_ << ' ' << index.cluster_K_file_ << ' '
       << index.measured_base_bytes_ << ' ' << index.measured_prep_residue_bytes_;
@@ -123,7 +126,7 @@ static void CheckBoundaries(Index &index) {
       workers * n * sizeof(alliance::vl_type) + n +
       unlimited.batch_size * (index.M_ * sizeof(alliance::dist_id_pair) + sizeof(uint32_t)) +
       workers * (64 * sizeof(alliance::dist_id_pair) +
-                 64 * std::max(index.build_config_.wow_efc_, index.M_) + 128 * index.M_ + 4096) +
+                 64 * std::max(index.efc_, index.M_) + 128 * index.M_ + 4096) +
       65536;
   const size_t sides = cap * sizeof(uint32_t);
   const size_t exact = unlimited.base_bytes + fixed + cap * unlimited.node_bytes + sides;
@@ -294,8 +297,37 @@ static size_t Run(Index &index, std::ostream *dump) {
   return id;
 }
 
+static void CheckWindows() {
+  using alliance::BuildWindowLadder;
+  auto check = [](size_t n, std::vector<size_t> expected) {
+    const auto ladder = BuildWindowLadder(n, 4, 32);
+    Require(ladder.anchor == alliance::WindowAnchor::kTop, "top anchor");
+    Require(ladder.wp + 1 == expected.size() && ladder.window_size == expected, "rank windows");
+  };
+  check(1, {1});
+  check(4096, {4096});
+  check(4097, {1025, 4097});
+  check(16384, {4096, 16384});
+  check(16385, {1025, 4100, 16385});
+  check(2138591, {2089, 8356, 33424, 133696, 534784, 2138591});
+  check(10000000, {2442, 9768, 39072, 156288, 625152, 2500608, 10000000});
+  const auto large = BuildWindowLadder(100000000, 4, 48);
+  Require(large.wp == 8 && large.window_size.front() == 1526 &&
+              large.window_size.back() == 100000000,
+          "100M geometry");
+  for (auto args : {std::pair<size_t, size_t>{0, 4}, {4097, 1}, {4097, 0}}) {
+    try {
+      BuildWindowLadder(args.first, args.second, 32);
+    } catch (const std::invalid_argument &) {
+      continue;
+    }
+    throw std::runtime_error("invalid geometry accepted");
+  }
+}
+
 int main(int argc, char **argv) {
   try {
+    CheckWindows();
     const char *env = std::getenv("TEST_TMPDIR");
     std::string pattern = std::string(env ? env : "/tmp") + "/alliance_budget_XXXXXX";
     Require(::mkdtemp(pattern.data()) != nullptr, "temporary directory");
@@ -305,7 +337,7 @@ int main(int argc, char **argv) {
         std::filesystem::remove_all(path);
       }
     } cleanup{pattern};
-    Index index(4, 128, 8, 24, "l2", pattern + "/graph", 2, 0, false, 64);
+    Index index(4, 128, 8, 24, "l2", pattern + "/graph", 2);
     std::ofstream dump;
     if (argc == 3 && std::string(argv[1]) == "--dump") {
       dump.open(argv[2]);

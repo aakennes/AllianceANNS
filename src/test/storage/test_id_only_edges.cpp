@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include <cmath>
 #include <filesystem>
@@ -26,7 +27,8 @@ int main() {
     const auto graph = (dir / (metric + ".graph")).string(),
                meta = (dir / (metric + ".meta")).string();
     {
-      AllianceIndexDisk<int, float> index(n, d, m, 16, metric, graph, 2, 2, false, 4);
+      AllianceIndexDisk<int, float> index(n, d, m, 16, metric, graph, 2,
+                                          alliance::test::BottomWindows(n, 2, 2, 4));
       // Explicit legacy fixture: stored lower distances and no LeftStream tag.
       index.build_config_.left_stream_build_ = false;
       index.PopulateElements(data.data(), attr.data(), n);

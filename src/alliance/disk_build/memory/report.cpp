@@ -126,7 +126,7 @@ void disk_build::MemoryPlanner<att_t, vec_t>::ReportBuildMemoryBudget(size_t n) 
     fprintf(stderr, "    user --wow_thresh=%zu -> %s\n", wow_threshold_,
             p.user_over_budget ? "OVER BUDGET (build will abort)" : "within budget");
   }
-  if (p.wow_max > 0) {
+  if (p.wow_max > 0 || wp_ == 0 || wow_threshold_ > 0) {
     fprintf(stderr, "    => wow_max=%d (window=%zu), residency %.2f GB, total %.2f GB\n", p.wow_max,
             window_size_[p.wow_max], p.residency_bytes / kGB,
             (p.base_bytes + p.residency_bytes + p.thread_scratch_bytes) / kGB);

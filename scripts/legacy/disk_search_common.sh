@@ -23,11 +23,11 @@ ML_GRAPH_FILE=; ML_META_FILE=; SEARCH_CENTROIDS=; SEARCH_CIDS=
 K=25; ML_LEVELS=2,2; ML_CACHE_BYTES=47185920; ML_CACHE_POLICY=fifo
 BEAM_WIDTH=8; SHUFFLE_METHOD=affinitymargo; METHODS=; SHUFFLE_O=2
 BLOCK_SIZE=4096
-STATIC_CACHE_BUDGET=0; SHUFFLE_MEM_GB=0
+STATIC_CACHE_BUDGET=0
 STATIC_LANDING_FILE=
 STATIC_CACHE_USE_LANDING=false; STATIC_MODE_EXPLICIT=false
 STATIC_LANDING_QUERY_RNG=; STATIC_CACHE_DIR=; INPUTS_DIR=
-RABITQ_BITS=1; FILTER_MODE=auto; PREFILTER_THRESHOLD=8192; PREFILTER_RERANK=0
+RABITQ_BITS=1; FILTER_MODE=auto; PREFILTER_THRESHOLD=; PREFILTER_RERANK=0
 ENTRY_SAMPLING=; NAVIGATION_FILE=; NAVIGATION_EF=64; NAVIGATION_BUDGET=256; NAVIGATION_COUNT=16
 EFS=30,50,100,200,400; QUERY_LIMIT=0
 RERANK_NUM=heuristic
@@ -42,7 +42,7 @@ help() {
 Usage: bash scripts/legacy/disk_search_common.sh {arxiv|sift1m} [options]
 Compatibility helper; the JSON workflow uses shuffle.sh/search.sh DATASET.
 Defaults: k25, beam8, cache45MiB FIFO cleared per query, bits1, inline OFF,
-  auto prefilter for cardinality <=8192; graph otherwise; Float-query error-bound with unscaled library model error.
+  auto prefilter for C*C < W0*W1 (all nonempty ranges on single-layer indexes); graph otherwise; Float-query error-bound with unscaled library model error.
   NC: Arxiv256 / SIFT128. efs: 30,50,100,200,400 (one process per point).
   graph default: candidates=max(k,2*ef); bound pruning chooses exact reads.
   ML graph/auto uses RAM navigation at <graph directory>/navigation.bin (64/256/16).
@@ -87,7 +87,7 @@ Search: --efs N or N,N,... --selectivities 1,4,7,10 (SIFT default: all four)
     less memory), because nothing survives the between-query Clear() anyway.
 Layout: --ml_levels 2,2 --shuffle_o 2 --shuffle_method affinitymargo
   --methods affinitymargo --beam_width N --ml_cache_bytes N
-  --ml_cache_policy fifo|lru --static_cache_budget N --shuffle_mem_gb N
+  --ml_cache_policy fifo|lru --static_cache_budget N
   --static_cache_use_landing true|false (default false)
     true: validate/reuse or generate a histogram for each query range BEFORE
     loading search; false: equal level allocation, ignoring any landing file.
@@ -132,7 +132,7 @@ while (($#)); do
       # Accept and discard the compatibility argument.
       (($# >= 2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       shift 2 ;;
-    --data_root|--model_dir|--graph_file|--meta_file|--query_vec|--query_rng|--gt_file|--out_dir|--tag|--ml_graph_file|--ml_meta_file|--search_centroids|--search_cids|--search_nc|--efs|--selectivities|--query_limit|--rabitq_bits|--k|--space|--cpu|--threads|--io_budget_total|--ml_cache_total_bytes|--memory_budget_bytes|--filter_mode|--prefilter_threshold|--prefilter_rerank|--rerank_num|--rerank_factor|--rerank_float_refine|--rerank_batch_blocks|--ml_levels|--shuffle_o|--shuffle_method|--methods|--beam_width|--ml_cache_bytes|--ml_cache_policy|--static_cache_budget|--shuffle_mem_gb|--block_size|--rerank_beam_width|--static_landing_file|--static_landing_query_rng|--static_cache_dir|--inputs_dir|--entry_sampling|--navigation_file|--navigation_ef|--navigation_budget|--navigation_count)
+    --data_root|--model_dir|--graph_file|--meta_file|--query_vec|--query_rng|--gt_file|--out_dir|--tag|--ml_graph_file|--ml_meta_file|--search_centroids|--search_cids|--search_nc|--efs|--selectivities|--query_limit|--rabitq_bits|--k|--space|--cpu|--threads|--io_budget_total|--ml_cache_total_bytes|--memory_budget_bytes|--filter_mode|--prefilter_threshold|--prefilter_rerank|--rerank_num|--rerank_factor|--rerank_float_refine|--rerank_batch_blocks|--ml_levels|--shuffle_o|--shuffle_method|--methods|--beam_width|--ml_cache_bytes|--ml_cache_policy|--static_cache_budget|--block_size|--rerank_beam_width|--static_landing_file|--static_landing_query_rng|--static_cache_dir|--inputs_dir|--entry_sampling|--navigation_file|--navigation_ef|--navigation_budget|--navigation_count)
       (($# >= 2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       key=${1#--}; printf -v "${key^^}" '%s' "$2"; shift 2 ;;
     *) die "unknown option: $1" ;;
@@ -165,7 +165,7 @@ if ! $RERANK_POLICY_EXPLICIT && [[ -n $RERANK_FACTOR || ( $RERANK_NUM != heurist
 case $RERANK_POLICY in error_bound|fixed|step|linear) ;; *) die 'invalid rerank_policy';; esac
 case $SPACE in l2|ip) ;; *) die 'space must be l2 or ip';; esac
 [[ $RERANK_BEAM_WIDTH != EQUAL ]] || RERANK_BEAM_WIDTH=$BEAM_WIDTH
-for key in THREADS IO_BUDGET_TOTAL MEMORY_BUDGET_BYTES K SEARCH_NC BEAM_WIDTH RERANK_BEAM_WIDTH ML_CACHE_BYTES STATIC_CACHE_BUDGET PREFILTER_THRESHOLD PREFILTER_RERANK QUERY_LIMIT RERANK_BATCH_BLOCKS NAVIGATION_EF NAVIGATION_BUDGET NAVIGATION_COUNT; do
+for key in THREADS IO_BUDGET_TOTAL MEMORY_BUDGET_BYTES K SEARCH_NC BEAM_WIDTH RERANK_BEAM_WIDTH ML_CACHE_BYTES STATIC_CACHE_BUDGET PREFILTER_RERANK QUERY_LIMIT RERANK_BATCH_BLOCKS NAVIGATION_EF NAVIGATION_BUDGET NAVIGATION_COUNT; do
   [[ ${!key} =~ ^[0-9]+$ ]] || die "$key must be a nonnegative integer"
 done
 ((NAVIGATION_COUNT>0 && NAVIGATION_COUNT<=NAVIGATION_EF && NAVIGATION_COUNT<=NAVIGATION_BUDGET && NAVIGATION_EF<=65536 && NAVIGATION_BUDGET<=65536)) || die 'navigation requires 0 < count <= min(ef, budget), ef/budget <=65536'
@@ -179,7 +179,12 @@ else
   PIN=(taskset -c "$CPU")
 fi
 ((PREFILTER_RERANK==0 || PREFILTER_RERANK>=K)) || die 'prefilter_rerank must be 0 or >=k'
-[[ $FILTER_MODE != auto ]] || ((PREFILTER_THRESHOLD>0)) || die 'auto threshold must be positive'
+threshold_args=()
+if [[ -n $PREFILTER_THRESHOLD ]]; then
+  [[ $PREFILTER_THRESHOLD =~ ^[0-9]+$ ]] || die 'invalid prefilter threshold'
+  [[ $FILTER_MODE != auto ]] || ((PREFILTER_THRESHOLD>0)) || die 'auto threshold must be positive'
+  threshold_args=(--prefilter_threshold "$PREFILTER_THRESHOLD")
+fi
 [[ $RERANK_FLOAT_REFINE == 0 || $RERANK_FLOAT_REFINE == 1 ]] || die 'rerank_float_refine must be 0/1'
 [[ $RERANK_NUM == heuristic || $RERANK_NUM =~ ^[0-9]+$ ]] || die 'invalid rerank_num'
 if [[ $RERANK_NUM != heuristic ]]; then
@@ -253,7 +258,7 @@ for method in "${METHOD_LIST[@]}"; do
     shuffle_args=(--graph_file "$GRAPH_FILE" --meta_file "$META_FILE" --out_graph_file "$ml_graph" --out_meta_file "$ml_meta"
       --method "$method" --multi_level --shuffle_o "$SHUFFLE_O" --level_k "$LEVEL_K" --level_m "$LEVEL_M"
       --block_size "$BLOCK_SIZE" --cids "$SEARCH_CIDS"
-      --shuffle_mem_gb "$SHUFFLE_MEM_GB" --space "$SPACE")
+      --space "$SPACE")
     run "$RUN_DIR/${method}_shuffle.log" ${PIN[@]+"${PIN[@]}"} "$BIN_DIR/alliance_shuffle_disk" "${shuffle_args[@]}"
     if ! $DRY_RUN; then
       python3 "$ROOT_DIR/scripts/validate_shuffle_completion.py" "$ml_graph" "$sidecar" "$ml_meta" ||
@@ -279,7 +284,7 @@ for method in "${METHOD_LIST[@]}"; do
       require_file "$preparer"
       prep=(python3 "$preparer" --graph_file "$GRAPH_FILE" --meta_file "$META_FILE"
         --ml_graph_file "$ml_graph" --ml_meta_file "$sidecar" --space "$SPACE" --bin_dir "$BIN_DIR"
-        --query_rng "$qr" --filter_mode "$FILTER_MODE" --prefilter_threshold "$PREFILTER_THRESHOLD"
+        --query_rng "$qr" --filter_mode "$FILTER_MODE" "${threshold_args[@]}"
         --query_limit "$QUERY_LIMIT" --budgets "$STATIC_CACHE_BUDGET" --cache_dir "$STATIC_CACHE_DIR"
         --static_cache_use_landing "$STATIC_CACHE_USE_LANDING" --print_sidecar)
       if $STATIC_CACHE_USE_LANDING; then
@@ -314,7 +319,7 @@ for method in "${METHOD_LIST[@]}"; do
       args=(--graph_file "$GRAPH_FILE" --meta_file "$META_FILE" --query_vec "$QUERY_VEC" --query_rng "$qr" --gt_file "$gt"
         --k "$K" --space "$SPACE" --pipeline 1 --beam_width "$BEAM_WIDTH" --ml_graph_file "$ml_graph" --ml_meta_file "$search_sidecar"
         --ml_cache_bytes "$ML_CACHE_BYTES" --ml_cache_policy "$ML_CACHE_POLICY"
-        --rerank_num "$r" --filter_mode "$FILTER_MODE" --prefilter_threshold "$PREFILTER_THRESHOLD" --prefilter_rerank "$PREFILTER_RERANK"
+        --rerank_num "$r" --filter_mode "$FILTER_MODE" "${threshold_args[@]}" --prefilter_rerank "$PREFILTER_RERANK"
         --efs "$ef" --query_limit "$QUERY_LIMIT" --rabitq_bits "$RABITQ_BITS"
         --rerank_float_refine "$RERANK_FLOAT_REFINE" --rerank_batch_blocks "$RERANK_BATCH_BLOCKS"
         --rerank_beam_width "$RERANK_BEAM_WIDTH" --ml_cache_auto "$ML_CACHE_AUTO"

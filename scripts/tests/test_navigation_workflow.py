@@ -30,7 +30,7 @@ class NavigationWorkflow(unittest.TestCase):
         query = dict(query_vec=paths['query_vec'], query_rng=paths['query_rng'],
                      gt={'10': paths['gt']}, layout=paths['layout'])
         settings = dict(allianceann=section, queries={'origin': {'allianceann': query}},
-                        threads=16, ef_profiles={}, fallback_efs={'10': [10]}, recall_stop=.995)
+                        threads=16, ef_profiles={}, fallback_efs={'10': [10]})
         args = argparse.Namespace(algorithm='allianceann', workload='origin', k=10, efs=[10],
                                   index_dir=None, repeats=1, dry_run=True)
         return runner.Context((args, dict(dataset='arxiv2m', search=settings), root / 'new_output'))
@@ -42,6 +42,34 @@ class NavigationWorkflow(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         self.assertFalse(context[2].exists())
         return run.call_args[0][0]
+
+    def test_search_protocol_has_one_thread_count_and_total_budget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            context = self.fixture(root, 'guided')
+            context[0].efs = [1, 7, 13, 641]
+            params = context[1]['search']['allianceann']['parameters']
+            params.update(threads=16, ml_cache_bytes=524288, rerank_float_refine=1)
+            argv = self.command(context)
+            self.assertEqual(argv.count('--threads'), 1)
+            self.assertEqual(str(argv[argv.index('--ml_cache_total_bytes') + 1]), '8388608')
+            self.assertEqual(argv[argv.index('--efs_list') + 1], '1,7,13,641')
+            self.assertNotIn('--ml_cache_bytes', argv)
+            self.assertNotIn('--rerank_float_refine', argv)
+            params.update(ml_cache_total_bytes=0)
+            argv = self.command(context)
+            self.assertEqual(str(argv[argv.index('--ml_cache_total_bytes') + 1]), '0')
+            params.update(rerank_float_refine=0)
+            with self.assertRaisesRegex(ValueError, 'rerank_float_refine'):
+                self.command(context)
+            params.update(threads=1, rerank_float_refine=1)
+            with self.assertRaisesRegex(ValueError, 'protocol.threads'):
+                self.command(context)
+
+    def test_invalid_ef_sequences(self):
+        for values in ([0], [-1], [1, 1], [2, 1], [True], [2.5]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                runner.select_efs(values, {}, 'origin', 10)
 
     def manifest(self, root, context, **overrides):
         params = context[1]['search']['allianceann']['parameters']

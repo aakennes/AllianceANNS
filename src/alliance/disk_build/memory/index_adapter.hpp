@@ -12,6 +12,7 @@ auto MemoryPlanner<att_t, vec_t>::FromIndex(const Index &index) -> MemoryPlanner
   static_cast<BuildConfig &>(plan) = index.build_config_;
   plan.vec_d_ = index.vec_d_;
   plan.M_ = index.M_;
+  plan.efc_ = index.efc_;
   plan.wp_ = index.wp_;
   plan.node_disk_bytes_ = index.node_disk_bytes_;
   plan.left_stream_locked_max_ = index.left_stream_complete_ ? index.left_stream_max_ : SIZE_MAX;

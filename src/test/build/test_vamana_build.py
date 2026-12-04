@@ -11,11 +11,11 @@ def read_vecs(path,kind):
         rows.append(struct.unpack_from('<'+kind*d,data,p));p+=d*4
     assert p==len(data);return rows
 def run(binary,root):
-    vectors=[[math.sin(i*.13+j*.7)+(i%4)*.3 for j in range(128)] for i in range(256)]
+    vectors=[[math.sin(i*.13+j*.7)+(i%4)*.3 for j in range(128)] for i in range(4097)]
     c.write_vecs(root/'base.fvecs',vectors)
-    (root/'attributes.bin').write_bytes(struct.pack('<256i',*reversed(range(256))))
-    common=['--basevec',root/'base.fvecs','--baseatt',root/'attributes.bin','--m',8,'--efc',24,'--o',2,'--wp',3,
-        '--enum_thresh',32,'--wow_thresh',64,'--wow_efc',24,'--cluster_wow_efc',24,'--threads',4,'--build_mem_gb',1]
+    (root/'attributes.bin').write_bytes(struct.pack('<4097i',*reversed(range(4097))))
+    common=['--rawvec_export','on','--basevec',root/'base.fvecs','--baseatt',root/'attributes.bin','--m',8,'--efc',24,'--o',2,
+        '--wow_thresh',2049,'--threads',4,'--build_mem_gb',1]
     results=[]
     def build(name,extra):
         out=root/name;out.mkdir()
@@ -25,16 +25,15 @@ def run(binary,root):
         assert p.returncode==0,(name,p.stdout[-3000:])
         artifact=c.inspect_artifacts(out/'graph',out/'meta',vectors,len(vectors))
         assert '[ClusterSpill] ids_only=1 edge_payload_bytes=4 distance_payload_bytes=0' in p.stdout
-        assert 'rec_bytes=76' in p.stdout
+        assert 'rec_bytes=40' in p.stdout
         raw=(out/'graph').read_bytes()
-        for rank in range(256):
-            for layer in (2,3):
-                start=8192+rank*4096+(3-layer)*68+36
-                assert raw[start:start+32]==bytes(32)
+        for rank in range(4097):
+            start=8192+rank*4096+36
+            assert raw[start:start+32]==bytes(32)
         assert artifact['id_only_start_layer'] == 0
         assert artifact['left_stream'] and artifact['left_stream_complete']
-        # L0/L1 are the preserved LeftStream graph; only L2/L3 are rebuilt.
-        assert sum(artifact['duplicate_by_layer'][2:])==0 and sum(artifact['self_by_layer'][2:])==0
+        # Preserve the LeftStream layer and rebuild the upper layer.
+        assert sum(artifact['duplicate_by_layer'][1:])==0 and sum(artifact['self_by_layer'][1:])==0
         results.append(dict(case=name,artifact=artifact));return out
     for metric in ('l2','ip'):
         out=build('auto_'+metric,['--space',metric])
@@ -56,8 +55,8 @@ def run(binary,root):
             shutil.copyfile(out/'graph.buildvecs',resumed/'graph.buildvecs')
             checkpoint=bytearray((out/'meta').read_bytes())
             proof=c.inspect_artifacts(out/'graph',out/'meta',vectors,len(vectors))
-            assert proof['left_stream_max'] == 1
-            struct.pack_into('<Q',checkpoint,proof['completed_offset'],1)
+            assert proof['left_stream_max'] == 0
+            struct.pack_into('<Q',checkpoint,proof['completed_offset'],0)
             (resumed/'checkpoint').write_bytes(checkpoint)
             before=(resumed/'graph').read_bytes()
             argv=list(map(str,[binary,*common,'--graph_file',resumed/'graph','--meta_file',resumed/'meta',
@@ -66,10 +65,10 @@ def run(binary,root):
             p=subprocess.run(argv,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
             (resumed/'run.log').write_text(p.stdout);assert p.returncode==0,p.stdout[-3000:]
             after=(resumed/'graph').read_bytes();assert len(before)==len(after)
-            for rank in range(256):
-                start=8192+rank*4096+136
-                assert before[start:8192+rank*4096+784]==after[start:8192+rank*4096+784]
-            results.append(dict(case='preserve_lower',node_pages=256,lower_layers_and_vectors='byte-identical'))
+            for rank in range(4097):
+                start=8192+rank*4096+68
+                assert before[start:8192+rank*4096+648]==after[start:8192+rank*4096+648]
+            results.append(dict(case='preserve_lower',node_pages=len(vectors),lower_layers_and_vectors='byte-identical'))
     # Read-only planning must not allocate any graph or partition artifacts.
     planning=root/'planning';planning.mkdir()
     p=subprocess.run(list(map(str,[binary,*common,'--graph_file',planning/'graph','--meta_file',planning/'meta','--build_mem_report'])),

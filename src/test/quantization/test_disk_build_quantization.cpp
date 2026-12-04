@@ -1,5 +1,6 @@
 // Cross-path contracts: streaming/RAM population, persisted codes and independent
 // graph-source requantization. Queries use the saved codes without re-encoding.
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include <algorithm>
 #include <cmath>
@@ -221,10 +222,12 @@ static void RunCase(const fs::path &dir, size_t dim, size_t bits, const std::str
   WriteRows(dir / "cids.ivecs", cids, 1);
   // Each index contains a large mutex array; multiple indices must not share
   // the test thread's limited stack.
-  auto ram_owner = std::make_unique<OwnedIndex>(
-      n, dim, n - 1, 128, space, (dir / "ram.graph").string(), 2, 0, false, complete_window);
-  auto stream_owner = std::make_unique<OwnedIndex>(
-      n, dim, n - 1, 128, space, (dir / "stream.graph").string(), 2, 0, false, complete_window);
+  auto ram_owner =
+      std::make_unique<OwnedIndex>(n, dim, n - 1, 128, space, (dir / "ram.graph").string(), 2,
+                                   alliance::test::BottomWindows(n, 2, 0, complete_window));
+  auto stream_owner =
+      std::make_unique<OwnedIndex>(n, dim, n - 1, 128, space, (dir / "stream.graph").string(), 2,
+                                   alliance::test::BottomWindows(n, 2, 0, complete_window));
   auto &ram = *ram_owner;
   auto &stream = *stream_owner;
   if (preset_count)
@@ -278,8 +281,9 @@ static void RunCase(const fs::path &dir, size_t dim, size_t bits, const std::str
   CheckDecodedCodes(reference, base);
   // Requantization draws a new calibration. A fresh RAM oracle using that
   // exact factor verifies all persisted-code inputs and output factors.
-  auto oracle = std::make_unique<OwnedIndex>(
-      n, dim, n - 1, 128, space, (dir / "oracle.graph").string(), 2, 0, false, complete_window);
+  auto oracle =
+      std::make_unique<OwnedIndex>(n, dim, n - 1, 128, space, (dir / "oracle.graph").string(), 2,
+                                   alliance::test::BottomWindows(n, 2, 0, complete_window));
   oracle->InitRaBitQ((dir / "centroids.fvecs").string(), (dir / "cids.ivecs").string(), space,
                      bits);
   oracle->rabitq_config_ = reference.rabitq_config_;

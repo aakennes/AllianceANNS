@@ -1,4 +1,5 @@
 #include "index/index_disk.hpp"
+#include "search/search_route.hpp"
 #include "common/bench_utils.hpp"
 #include "search/search_disk_options.hpp"
 #include "search/search_disk_checkpoint.hpp"
@@ -71,9 +72,7 @@ int main(int argc, char **argv) {
     std::cerr << "--rabitq_bits must be 1, 2, 3, 4, or 8 (got " << options.rabitq_bits << ")\n";
     return 1;
   }
-  // Changing the code bit width means re-encoding every vector, which
-  // RequantizeRaBitQ does (reading raw vectors back from the graph). It needs a
-  // centroid set: reuse the graph's own via --rabitq_centroids/--rabitq_cids.
+  // Both checkpoint loading and on-demand encoding use the supplied centers and assignments.
   if (options.rabitq_bits != index.rabitq_bits_ &&
       (options.rabitq_centroids.empty() || options.rabitq_cids.empty())) {
     std::cerr << "ERROR: --rabitq_bits " << options.rabitq_bits
@@ -142,8 +141,10 @@ int main(int argc, char **argv) {
     auto *search_ctx = search_contexts.front().get();
     benchmark::PrintSearchEntryConfiguration(index, options);
     std::cout << "# filter_config: mode=" << options.filter_mode
-              << " threshold=" << options.prefilter_threshold
-              << " rerank=" << options.prefilter_rerank << " (0=max(k,efs))" << std::endl;
+              << " threshold=" << alliance::LandingWindows::FromIndex(index).InclusiveCutoff(*search_ctx)
+              << " rerank=" << options.prefilter_rerank << " (0=automatic)"
+              << " threshold_source=" << (search_ctx->prefilter_threshold ? "explicit" : "logical_l0")
+              << std::endl;
     std::cout << "# rerank_config: error_bound=" << options.rerank_error_bound
               << " query_estimator=float_rabitq_native float_refine=" << options.rerank_float_refine
               << " candidate_factor=" << options.rerank_candidate_factor
@@ -265,8 +266,6 @@ int main(int argc, char **argv) {
         throw std::runtime_error("search output validation failed");
       const double measured_recall = gt.empty() ? 0.0 : double(hits) / (nq * options.k);
       std::cout << "# measured_recall: " << measured_recall << std::endl;
-      if (options.recall_stop && measured_recall >= options.recall_stop)
-        break;
       std::cout << "# entry_stats: samples=" << index.metric_ml_entry_samples_.load()
                 << " estimates=" << index.metric_ml_entry_estimates_.load()
                 << " admitted=" << index.metric_ml_entry_admitted_.load() << std::endl;

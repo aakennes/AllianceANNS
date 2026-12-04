@@ -24,6 +24,7 @@ GraphEntry PrepareGraphEntry(Index &index, const Filter &filter, Estimator &esti
   if constexpr (std::is_same_v<Filter, attr_range<Attribute>>) {
     std::vector<tableint> ids;
     entry.layers = index.DecideLayerRange(filter, ids);
+    context.landing_layer = entry.layers.u_;
     if (index.HasNavigation()) {
       // Navigation is an entry replacement, not an additional guided sample.
       // It shares the query estimator, but its visited/pool state stays in RAM.

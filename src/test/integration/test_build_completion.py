@@ -24,7 +24,7 @@ def execute(command, log, success=True):
 
 
 def suite(build, verifier, root):
-    n, dim = 256, 128
+    n, dim = 4097, 128
     rows = [[math.sin(i * .31 + j * .73) * .2 + (i % 4) * .1 for j in range(dim)]
             for i in range(n)]
     vecs(root / "base.fvecs", rows)
@@ -32,10 +32,10 @@ def suite(build, verifier, root):
     vecs(root / "cids.ivecs", [[i % 4, (i + 1) % 4] for i in range(n)], "i")
     (root / "attrs.i32").write_bytes(struct.pack("<%di" % n, *reversed(range(n))))
     common = [build, "--basevec", root / "base.fvecs", "--baseatt", root / "attrs.i32",
-              "--m", 8, "--efc", 24, "--o", 2, "--wp", 3,
-              "--enum_thresh", 32, "--wow_efc", 24, "--threads", 1,
+              "--m", 8, "--efc", 24, "--o", 2,
+              "--threads", 1,
               "--cluster_builder", "wow", "--cluster_partition", "vamana",
-              "--cluster_K", 4, "--cluster_wow_efc", 24,
+              "--cluster_K", 4,
               "--cluster_centroids", root / "centroids.fvecs",
               "--cluster_cids", root / "cids.ivecs", "--rawvec_export", "off"]
     records = []
@@ -46,7 +46,7 @@ def suite(build, verifier, root):
             graph, meta = directory / "graph.bin", directory / "index.meta"
             command = common + ["--graph_file", graph, "--meta_file", meta,
                                 "--resident_batch", 16,
-                                "--wow_thresh", 256 if upper == "resident" else 64]
+                                "--wow_thresh", n if upper == "resident" else 2049]
             if resident == "explicit":
                 command += ["--resident_builder", "left_stream"]
             # Deliberately omit --checkpoint_meta. Completion must still persist.
@@ -61,8 +61,8 @@ def suite(build, verifier, root):
             output = execute(verify, directory / "verification.log")
             record = json.loads(next(line for line in output.splitlines() if line.startswith('{"status"')))
             assert record["status"] == "passed"
-            assert record["completed_layer"] == record["max_layer"] == 3
-            assert record["vectors"] == n and record["node_layers"] == n * 4
+            assert record["completed_layer"] == record["max_layer"] == 1
+            assert record["vectors"] == n and record["node_layers"] == n * 2
             assert record["left_stream"] and record["left_stream_complete"]
             records.append(dict(case=directory.name, verification=record))
     (root / "results.json").write_text(json.dumps(records, indent=2) + "\n")

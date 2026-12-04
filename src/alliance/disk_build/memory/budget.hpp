@@ -25,6 +25,7 @@ template <typename att_t, typename vec_t> struct MemoryPlanner : BuildConfig {
   }
   size_t vec_d_{};
   size_t M_{};
+  size_t efc_{256};
   size_t wp_{};
   size_t node_disk_bytes_{};
   size_t left_stream_locked_max_{SIZE_MAX};

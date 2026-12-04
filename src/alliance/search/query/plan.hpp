@@ -51,7 +51,7 @@ QueryPlan PlanQuery(Index &index, const Filter &filter, const DiskSearchContext 
     plan.cardinality = plan.rank_end - plan.rank_begin;
     plan.route = ResolveRangeRoute(context, plan.cardinality, filter.u_ < filter.l_,
                                    index.ml_vec_region_loaded_ && context.ml_io_handler,
-                                   index.vec_file_available_, index.window_size_[0]);
+                                   index.vec_file_available_, LandingWindows::FromIndex(index));
   } else if (context.filter_mode == DiskSearchContext::FilterMode::Prefilter) {
     throw std::invalid_argument("prefilter currently requires an attribute range");
   }

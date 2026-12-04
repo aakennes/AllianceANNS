@@ -2,10 +2,8 @@
   "parameters": {
     "basevec": "/absolute/path/to/arxiv2m/inputs/base.fvecs",
     "baseatt": "/absolute/path/to/arxiv2m/inputs/base.attribute.ibin",
-    "wp": 5,
     "space": "ip",
     "build_mem_gb": 1,
-    "node_page_bytes": 4096,
-    "cluster_partition": "vamana"
+    "node_page_bytes": 4096
   }
 }

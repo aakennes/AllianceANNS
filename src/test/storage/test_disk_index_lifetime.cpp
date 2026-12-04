@@ -117,7 +117,7 @@ struct Fixture {
     }
     for (size_t c = 0; c < K; ++c)
       std::copy_n(base.data() + c * d, d, centers.data() + c * d);
-    index = std::make_unique<Index>(n, d, 8, 24, "l2", (dir / "graph").string(), 2, 0, false, 128);
+    index = std::make_unique<Index>(n, d, 8, 24, "l2", (dir / "graph").string(), 2);
     if (quant) {
       Rows(dir / "centroids", centers, int(d));
       std::vector<int> search_ids(n);

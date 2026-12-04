@@ -17,8 +17,7 @@ namespace {
 using alliance::storage::BoundedBinaryInput;
 
 struct Geometry {
-  size_t n{}, dim{}, degree{}, wp{}, node_bytes{}, completed{};
-  alliance::WindowAnchor anchor{alliance::WindowAnchor::kBottom};
+  size_t n{}, dim{}, degree{}, efc{}, wp{}, node_bytes{}, completed{};
   bool left_stream{false}, left_complete{false};
   size_t left_batch{256}, left_max{0};
   std::vector<size_t> windows;
@@ -31,10 +30,10 @@ auto ReadCheckpointGeometry(const DiskBuildOptions &options) -> Geometry {
   g.n = metadata.count;
   g.dim = metadata.vec_d;
   g.degree = metadata.degree;
+  g.efc = metadata.efc;
   g.wp = metadata.wp;
   g.node_bytes = metadata.node_bytes;
   g.completed = metadata.completed_layer;
-  g.anchor = metadata.anchor;
   g.left_stream = metadata.left_stream;
   g.left_complete = metadata.left_complete;
   g.left_batch = metadata.left_batch;
@@ -66,16 +65,9 @@ auto ReadCheckpointGeometry(const DiskBuildOptions &options) -> Geometry {
 int ReportDiskBuildMemory(const DiskBuildOptions &options) {
   if (options.space != "l2" && options.space != "ip")
     throw std::runtime_error("unsupported space type " + options.space);
-  const auto anchor = alliance::ParseWindowAnchor(options.win_anchor);
-  const size_t enum_thresh = options.enum_thresh > 0 ? options.enum_thresh : 2048;
   Geometry g;
   if (options.resume) {
     g = ReadCheckpointGeometry(options);
-    if (g.anchor != anchor)
-      throw std::runtime_error("--win_anchor " + options.win_anchor +
-                               " disagrees with the checkpoint's " +
-                               alliance::WindowAnchorName(g.anchor) +
-                               " anchor; pass the original --win_anchor or rebuild.");
     std::cout << "Resumed: N=" << g.n << " last_completed_layer=" << g.completed
               << " -> starting at layer " << g.completed + 1 << " (report only)\n";
   } else {
@@ -83,8 +75,7 @@ int ReportDiskBuildMemory(const DiskBuildOptions &options) {
     g.n = base.count;
     g.dim = base.dim;
     g.degree = options.m;
-    const auto ladder = alliance::BuildWindowLadder(g.n, options.o, options.wp, enum_thresh,
-                                                    g.degree, anchor, !options.wp_explicit);
+    const auto ladder = alliance::BuildWindowLadder(g.n, options.o, g.degree);
     g.wp = ladder.wp;
     g.windows = ladder.window_size;
     const auto storage = alliance::disk_build::PlanNodeStorage(
@@ -92,9 +83,16 @@ int ReportDiskBuildMemory(const DiskBuildOptions &options) {
     g.node_bytes = storage.page_bytes;
     std::cout << "Base vectors: N=" << g.n << " D=" << g.dim << " (report only)\n";
   }
+  std::cout << "wp=" << g.wp << " window_size:";
+  for (size_t i = 0; i <= g.wp; ++i)
+    std::cout << " L" << i << "=" << g.windows[i];
+  std::cout << "\n";
   alliance::disk_build::MemoryPlanner<int, float> plan(g.windows);
   plan.vec_d_ = g.dim;
   plan.M_ = g.degree;
+  plan.efc_ = options.resume && !options.efc_explicit ? g.efc : options.efc;
+  if (plan.efc_ < plan.M_)
+    throw std::runtime_error("checkpoint requires --efc >= M");
   plan.wp_ = g.wp;
   plan.node_disk_bytes_ = g.node_bytes;
   alliance::disk_build::BuildConfig checkpoint;

@@ -29,7 +29,7 @@ struct Protocol {
   std::string scope_prefix = Text("BENCH_SCOPE_PREFIX");
   std::string order = Text("BENCH_ORDER");
   uint64_t n = Number("BENCH_EXPECTED_N"), dim = Number("BENCH_EXPECTED_D");
-  uint64_t wp = Number("BENCH_EXPECTED_WP"), degree = Number("BENCH_EXPECTED_M");
+  uint64_t wp = Number("BENCH_EXPECTED_WP", true), degree = Number("BENCH_EXPECTED_M");
   uint64_t max_layer = Number("BENCH_EXPECTED_MAX_LAYER", true);
   uint64_t centroids = Number("BENCH_EXPECTED_CENTROIDS");
   uint64_t queries = Number("BENCH_EXPECTED_QUERIES"), bits = Number("BENCH_EXPECTED_BITS");

@@ -40,7 +40,7 @@ int main() {
           Check(a[i].id_==b[i].id_ && a[i].dist_==b[i].dist_,"staged seed edge mismatch");
       }
     };
-    compare();immediate.Build(32,1,1);staged.Build(32,1,1);compare();
+    compare();immediate.Build(32, 1);staged.Build(32, 1);compare();
   }
   // Vamana mode caps each target layer below storage capacity, including after
   // reverse insertion. The immutable seed layer may retain the full capacity.
@@ -50,7 +50,7 @@ int main() {
     ClusterWowGraph<decltype(distance)> g(ranks.data(),ranks.size(),8,{100,200,400},distance,
         1.2f,false,{8,5,5});
     for(uint32_t u=0;u<ranks.size();++u)g.Seed(u,{});
-    g.Build(32,1,threads);
+    g.Build(32, threads);
     for(uint32_t u=0;u<ranks.size();++u)for(size_t l=1;l<3;++l)
       Check(g.Edges(u,l).size()<=5,"Vamana reverse updates exceeded per-cluster cap");
   }
@@ -84,7 +84,7 @@ int main() {
                                           dist,1.2f,full_carry);
         for (size_t u = 0; u < n; ++u)
           g.Seed(u, {});
-        g.Build(32, 2, threads);
+        g.Build(32, threads);
         for (size_t u = 0; u < n; ++u)
           for (size_t l = 1; l <= 2; ++l) {
             auto edges = g.Edges(u, l);
@@ -115,7 +115,7 @@ int main() {
         ids.push_back(v);
     exact.Seed(u, ids);
   }
-  exact.Build(32, 1, 1);
+  exact.Build(32, 1);
   Check(exact.Edges(0, 1).size() == r.size() - 1,
         "small candidate set lost neighbors");
   std::cout << "cluster WoW global windows, L2/IP, singleton, ties and "

@@ -4,8 +4,8 @@
 
 namespace alliance {
 
-// Choose a landing layer from range cardinality and return attribute-order entries.
-
+// On a multi-layer graph, traversal can descend to L0 but starts at L1 or above.
+// A single-layer graph starts at L0.
 template <typename att_t, typename vec_t>
 auto AllianceIndexDisk<att_t, vec_t>::DecideLayerRange(const attr_range<att_t> &filter_range,
                                                        std::vector<tableint> &OUT_eps)

@@ -121,15 +121,15 @@ def inspect_artifacts(graph, meta, vectors, count, empty=False):
 def suite(binary, output):
     output.mkdir(parents=True, exist_ok=True)
     assert not (output/'results.json').exists(), 'Do not overwrite prior evidence'
-    vectors = [[math.sin(i*0.31+j*0.73)*0.2 + (i % 4)*0.1 for j in range(128)] for i in range(256)]
+    vectors = [[math.sin(i*0.31+j*0.73)*0.2 + (i % 4)*0.1 for j in range(128)] for i in range(4097)]
     write_vecs(output/'base.fvecs', vectors)
     write_vecs(output/'centroids.fvecs', vectors[:4])
-    write_vecs(output/'cids.ivecs', [[i % 4] for i in range(256)], 'i')
-    write_vecs(output/'memberships.ivecs', [[i % 4, (i + 1) % 4] for i in range(256)], 'i')
+    write_vecs(output/'cids.ivecs', [[i % 4] for i in range(4097)], 'i')
+    write_vecs(output/'memberships.ivecs', [[i % 4, (i + 1) % 4] for i in range(4097)], 'i')
     write_vecs(output/'short.ivecs', [[0]], 'i')
     write_vecs(output/'bad_dim.fvecs', [[1.0]*8])
     # Attributes are headerless native int32, despite the .ibin suffix.
-    (output/'attrs.ibin').write_bytes(struct.pack('<256i', *reversed(range(256))))
+    (output/'attrs.ibin').write_bytes(struct.pack('<4097i', *reversed(range(4097))))
     (output/'prefix_attrs.ibin').write_bytes(struct.pack('<96i', *reversed(range(96))))
     results = {}
 
@@ -146,9 +146,9 @@ def suite(binary, output):
         print('PASS', name, flush=True)
         return proc.stdout
 
-    common = ['--cluster_builder', 'wow', '--cluster_partition', 'vamana', '--basevec', output/'base.fvecs', '--m', 8, '--efc', 24, '--o', 2,
-              '--wp', 3, '--enum_thresh', 32, '--wow_thresh', 64, '--wow_efc', 24,
-              '--threads', 1, '--cluster_K', 4, '--cluster_wow_efc', 24]
+    common = ['--rawvec_export', 'on', '--cluster_builder', 'wow', '--cluster_partition', 'vamana', '--basevec', output/'base.fvecs', '--m', 8, '--efc', 24, '--o', 2,
+              '--wow_thresh', 2049,
+              '--threads', 1, '--cluster_K', 4]
     external = ['--cluster_centroids', output/'centroids.fvecs', '--cluster_cids', output/'memberships.ivecs']
     search = ['--centroids', output/'centroids.fvecs', '--cids', output/'cids.ivecs', '--rabitq_bits', 3]
 
@@ -189,15 +189,13 @@ def suite(binary, output):
         ('cluster_ip', external + ['--space', 'ip', '--threads', 2]),
         ('quantized_independent', search + ['--wow_passes', 1]),
         ('separate_cluster', search + external + ['--cluster_K', 9]),
-        ('resident_only', ['--wow_thresh', 256]),
-        ('top', external + ['--win_anchor', 'top', '--wp', 2, '--wow_thresh', 128]),
-        ('limited', ['--n_limit', 96, '--wow_thresh', 256, '--node_page_bytes', 8192]),
-        ('limited_attrs_exact', ['--n_limit', 96, '--wow_thresh', 256,
+        ('resident_only', ['--wow_thresh', 4097]),
+        ('limited', ['--n_limit', 96, '--wow_thresh', 4097, '--node_page_bytes', 8192]),
+        ('limited_attrs_exact', ['--n_limit', 96, '--wow_thresh', 4097,
                                  '--baseatt', output/'prefix_attrs.ibin']),
-        ('limited_attrs_extra', ['--n_limit', 96, '--wow_thresh', 256,
+        ('limited_attrs_extra', ['--n_limit', 96, '--wow_thresh', 4097,
                                  '--baseatt', output/'attrs.ibin']),
-        ('serial_attributes', ['--baseatt', 'serial', '--wow_thresh', 256]),
-        ('explicit_wp0', ['--wp', 0]),
+        ('serial_attributes', ['--baseatt', 'serial', '--wow_thresh', 4097]),
     ]:
         folder, io = paths(name)
         args = common + io + extra
@@ -207,25 +205,28 @@ def suite(binary, output):
             run(name+'_report', args+['--build_mem_report'], contains=['Build RAM (base'])
             assert not list(folder.iterdir()), 'attribute prefix report created artifacts'
         tokens = ['[LeftStream]', 'Build(disk) done.']
-        if name not in ('explicit_wp0', 'resident_only', 'serial_attributes') and not name.startswith('limited'):
+        if name not in ('resident_only', 'serial_attributes') and not name.startswith('limited'):
             tokens += ['[Phase2]', 'Phase2 (cluster) done']
         log = run(name, args, contains=tokens)
-        count = 96 if name.startswith('limited') else 256
+        count = 96 if name.startswith('limited') else len(vectors)
         results[name]['artifact'] = inspect_artifacts(folder/'graph', folder/'meta', vectors, count)
+        assert results[name]['artifact']['anchor'] == 1
+        assert results[name]['artifact']['ladder'] == ((96,) if count == 96 else (2049, 4097))
         assert results[name]['artifact']['left_stream']
         assert results[name]['artifact']['left_stream_complete']
         assert results[name]['artifact']['id_only_start_layer'] == 0
         if name.startswith('wow_default'):
-            assert sum(results[name]['artifact']['duplicate_by_layer'][2:]) == 0
-            assert sum(results[name]['artifact']['self_by_layer'][2:]) == 0
+            assert sum(results[name]['artifact']['duplicate_by_layer'][1:]) == 0
+            assert sum(results[name]['artifact']['self_by_layer'][1:]) == 0
         if name == 'cluster_l2':
             before = (folder/'graph').read_bytes()
             resume_args = common + io + extra + ['--resume', '--basevec', output/'missing']
-            run('resume_complete', resume_args, contains=['Resumed:', 'starting at layer 4'])
+            run('resume_complete', resume_args, contains=['Resumed:', 'starting at layer 2'])
             assert (folder/'graph').read_bytes() == before
             results['resume_complete']['artifact'] = inspect_artifacts(folder/'graph', folder/'meta', vectors, count)
-            run('resume_anchor_mismatch', resume_args+['--win_anchor','top'], expected=1,
-                contains=['disagrees with the checkpoint'])
+            run('retired_anchor', resume_args+['--win_anchor','top'], expected=1)
+            run('retired_depth', common+io+['--wp', '2'], expected=1, contains=['unknown argument'])
+            run('retired_base', common+io+['--enum_thresh', '32'], expected=1, contains=['unknown argument'])
             assert (folder/'graph').read_bytes() == before
             run('resume_report', resume_args+['--build_mem_report'], contains=['Resumed:', 'Build RAM (base'])
             assert (folder/'graph').read_bytes() == before
@@ -242,7 +243,7 @@ def suite(binary, output):
     # a tiny build; the dedicated checkpoint suite covers fault publication.
     source = output/'cluster_l2'
     proof = results['cluster_l2']['artifact']
-    assert proof['left_stream_max'] == 1
+    assert proof['left_stream_max'] == 0
     folder, io = paths('phase_resume')
     shutil.copyfile(source/'graph', folder/'graph')
     shutil.copyfile(source/'graph.buildvecs', folder/'graph.buildvecs')
@@ -252,13 +253,13 @@ def suite(binary, output):
     args = common + io + external + ['--baseatt', output/'attrs.ibin']
     before = (folder/'graph').read_bytes()
     run('phase_resume', args+['--resume','--build_mem_gb',1,'--basevec',output/'missing'],
-        contains=['starting at layer 2', '[Phase2]', 'Phase2 (cluster) done'])
-    results['phase_resume']['artifact'] = inspect_artifacts(folder/'graph', folder/'meta', vectors, 256)
+        contains=['starting at layer 1', '[Phase2]', 'Phase2 (cluster) done'])
+    results['phase_resume']['artifact'] = inspect_artifacts(folder/'graph', folder/'meta', vectors, len(vectors))
     after = (folder/'graph').read_bytes()
-    for rank in range(256):
-        # M8/wp3: L1/L0 and vector tail begin after the two upper records.
-        start = 8192 + rank * 4096 + 2 * (8*8+4)
-        assert before[start:start+2*(8*8+4)+128*4] == after[start:start+2*(8*8+4)+128*4]
+    for rank in range(4097):
+        # The lower record and vector follow one upper record.
+        start = 8192 + rank * 4096 + (8*8+4)
+        assert before[start:start+(8*8+4)+128*4] == after[start:start+(8*8+4)+128*4]
 
     # Reject legacy and incomplete resident checkpoints before even creating the
     # artifact lock. Their finished graphs remain loadable by search/shuffle.
@@ -284,7 +285,7 @@ def suite(binary, output):
                 assert (p.read_bytes(),p.stat().st_mtime_ns) == saved[p.name]
 
     # Defaults, independent search/partition inputs, auto wp and read-only reports.
-    for name, args in [('default_report', []), ('auto_top_report', ['--win_anchor','top','--enum_thresh',64]),
+    for name, args in [('default_report', []),
                        ('external_report', external+['--cluster_K',9,'--threads',8]),
                        ('search_report', search)]:
         folder, io = paths(name)
@@ -297,7 +298,7 @@ def suite(binary, output):
         assert (folder/'graph').stat().st_mtime_ns == before_mtime
         assert not (folder/'meta').exists() and not (folder/'checkpoint').exists()
         if name == 'default_report':
-            assert 'M=32 efc=256 o=2 wp=0' in log and 'threads=1 space=l2' in log
+            assert 'M=32 efc=256 o=2' in log and 'threads=1 space=l2' in log
         results[name]['graph_size'] = (folder/'graph').stat().st_size
 
     folder, io = paths('report_new_outputs')
@@ -320,10 +321,10 @@ def suite(binary, output):
     # A following flag must not be consumed as a path/value.
     # Failure occurs before any file can be created.
     value_flags = ['m','efc','basevec','baseatt','space','threads','graph_file','meta_file',
-        'centroids','cids','cluster_centroids','cluster_cids','o','wp','n_limit',
-        'vec_file','enum_thresh','wow_thresh','wow_efc','wow_passes','build_mem_gb',
-        'node_page_bytes','resident_builder','resident_batch','cluster_K','win_anchor',
-        'rabitq_bits','checkpoint_meta','cluster_builder','cluster_partition','cluster_wow_efc','cluster_wow_passes']
+        'centroids','cids','cluster_centroids','cluster_cids','o','n_limit',
+        'vec_file','wow_thresh','wow_passes','build_mem_gb',
+        'node_page_bytes','resident_builder','resident_batch','cluster_K',
+        'rabitq_bits','checkpoint_meta','cluster_builder','cluster_partition']
     folder, io = paths('missing_values')
     for flag in value_flags:
         for suffix, tail in [('end',[]),('next',['--build_mem_report']),('empty',[''])]:
@@ -347,8 +348,7 @@ def suite(binary, output):
         assert not list(folder.iterdir()), 'retired option created artifacts'
 
     for name, extra, message in [
-        ('wow_efc',['--cluster_builder','wow','--cluster_wow_efc',4],'efc>=M'),
-        ('wow_passes',['--cluster_builder','wow','--cluster_wow_passes',0],'passes>0'),
+        ('efc',['--efc',4],'efc>=M'),
         ('bad_builder',['--cluster_builder','invalid'],'retired'),
         ('unpaired_cluster', ['--cluster_centroids', output/'centroids.fvecs']+search, 'paired'),
         ('bad_membership_dimension', external+['--cluster_cids',output/'cids.ivecs'], 'two IDs'),
@@ -356,7 +356,7 @@ def suite(binary, output):
         ('bad_space',['--space','cosine'],'unsupported space'),
         ('bad_dimension',['--cluster_centroids',output/'bad_dim.fvecs','--cluster_cids',output/'cids.ivecs'],'cluster centroids dim'),
         ('short_cids',['--cluster_centroids',output/'centroids.fvecs','--cluster_cids',output/'short.ivecs'],'cluster cids file has'),
-        ('low_budget',['--build_mem_gb',.000001],'BASE alone exceeds'),
+        ('low_budget',['--n_limit',128,'--build_mem_gb',.000001],'BASE alone exceeds'),
         ('missing_input',['--basevec',output/'missing'],'Cannot open basevec file'),
         ('missing_centroids',['--cluster_centroids',output/'missing','--cluster_cids',output/'cids.ivecs'],'Cannot open file'),
     ]:

@@ -1,6 +1,7 @@
 #pragma once
 #include "search/disk_search_policy.hpp"
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,8 +10,10 @@ namespace benchmark {
 struct DiskSearchConfig {
   std::string graph_file, meta_file, query_vec_path, query_rng_path, gt_file, space = "l2";
   std::string ml_graph_file, ml_meta_file, ml_cache_policy = "fifo";
-  size_t ml_cache_bytes = 32 * 1024 * 1024;
-  size_t ml_cache_total_bytes = 0;
+  size_t ml_cache_total_bytes = 8 * 1024 * 1024;
+  size_t ml_cache_bytes = ml_cache_total_bytes; // Per-worker share after parsing.
+  std::string static_cache_pages, static_cache_init = "equal", static_cache_landing;
+  size_t static_cache_budget_bytes = 0, static_cache_batch = 512;
   size_t k = 10;
   int use_pipeline = 0;
   size_t beam_width = 8;
@@ -43,9 +46,8 @@ struct DiskSearchConfig {
   size_t query_limit = 0;
   std::string quant_checkpoint;
   std::vector<size_t> efs_list;
-  double recall_stop = 0;
-  std::string filter_mode = "legacy";
-  size_t prefilter_threshold = 8192;
+  std::string filter_mode;
+  std::optional<size_t> prefilter_threshold;
   size_t prefilter_rerank = 0;
   size_t search_threads = 1;
   size_t io_budget_total = 0;

@@ -30,7 +30,7 @@ struct Scratch {
 static void SessionOwnership(const fs::path& dir) {
   static_assert(!std::is_copy_constructible<State>::value, "state has one owner");
   static_assert(!std::is_copy_constructible<Session>::value, "session has one owner");
-  Index index(32, 8, 4, 16, "l2", (dir/"graph.bin").string(), 2, 0, false);
+  Index index(32, 8, 4, 16, "l2", (dir / "graph.bin").string(), 2);
   Require(!alliance::DiskBuildTestPeer::HasWorkspace(index), "index construction allocated a build workspace");
   Require(!index.ClusterScratch(),
           "read-only build diagnostics allocated state");
@@ -69,22 +69,21 @@ static void SharedConfiguration(const fs::path& dir) {
   options.resident_builder = "left_stream";
   options.resident_batch = 37;
   options.threads = 3;
-  options.wow_efc = 96;
   options.build_mem_gb = 1.25;
   options.cluster_K = 7;
-  options.cluster_wow_efc = 128;
+  options.efc = 128;
   auto config = benchmark::ResolveBuildConfig(options);
   Require(config.left_stream_build_ && config.left_stream_batch_ == 37,
           "fresh resident policy changed");
 
-  Index index(32, 8, 4, 16, "l2", (dir/"configured.bin").string(), 2, 0, false);
+  Index index(32, 8, 4, options.efc, "l2", (dir / "configured.bin").string(), 2);
   index.build_config_ = config;
   index.left_stream_complete_ = true; index.left_stream_max_ = 2;
   auto plan = alliance::disk_build::MemoryPlanner<int, float>::FromIndex(index);
   Require(plan.left_stream_locked_max_ == 2 && plan.left_stream_batch_ == 37,
           "planner lost persisted progress");
   Require(plan.build_mem_gb_ == config.build_mem_gb_ && plan.cluster_K_ == 7 &&
-          plan.merge_build_threads_ == 3 && plan.cluster_wow_efc_ == 128,
+          plan.merge_build_threads_ == 3 && plan.efc_ == 128,
           "planner policy differs from executable policy");
 
   options.resume = true;

@@ -66,7 +66,7 @@ void ExecuteLeftStreamRecords(AllianceIndexDisk<att_t, vec_t> &index, layer_t ma
     }
   } storage{&index, buffer, capacity, &left, &right, &bottom_total};
   LeftStreamGraph<Storage> graph(storage, n, index.M_, maximum, index.window_size_,
-                                 std::max(index.build_config_.wow_efc_, index.M_),
+                                 std::max(index.efc_, index.M_),
                                  index.build_config_.merge_build_threads_, index.alpha_);
   // Flush buffered population writes before reading the same records with O_DIRECT.
   IOHandler io(64);

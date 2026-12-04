@@ -3,9 +3,8 @@
   "native_protocol": "alliance-formal-v1",
   "dataset": "arxiv2m",
   "notes": [
-    "Default in-tree RAM navigation profile: ef 64, score budget 256, count 16; each runtime curve requires a pinned navigation asset.",
-    "A new main graph/layout requires compatible navigation; never copy an old navigation file into a new build. No navigation generator is restored in this change.",
-    "Runtime bindings must pin this new profile SHA; existing frozen requests/results are not rewritten."
+    "RAM navigation uses ef 64, a score budget of 256 and 16 entry points.",
+    "Each runtime curve binds a navigation file compatible with its graph and page layout."
   ],
   "defaults": {
     "threads": 1,
@@ -43,7 +42,6 @@
     },
     "routing": {
       "filter_mode": "auto",
-      "prefilter_threshold": 8192,
       "top_layer_postfilter": true
     },
     "aggregation": {

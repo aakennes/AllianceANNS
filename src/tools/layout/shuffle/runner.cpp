@@ -47,7 +47,6 @@ int Run(const Options &options) {
     }
     auto index =
         std::make_unique<Index>(artifacts.InputGraph(), artifacts.InputMetadata(), options.space);
-    index->build_config_.build_mem_gb_ = options.memory_observation_gib;
     index->ResetProcRssPeak();
     auto levels = options.levels;
     const auto ranges = alliance::GenerateLevelRanges(index->cur_max_layer_, levels);
@@ -57,7 +56,8 @@ int Run(const Options &options) {
       params.scratch_directory = std::filesystem::path(artifacts.Graph()).parent_path().string();
       params.memory_limit_bytes = limit;
     }
-    std::cout << "method=" << alliance::ShuffleMethodName(options.method)
+    constexpr auto method = alliance::ShuffleMethod::AffinityMargo;
+    std::cout << "method=" << alliance::ShuffleMethodName(method)
               << " nlist=" << options.ordering.nlist
               << " shuffle_threads=" << options.ordering.threads
               << " storage=" << alliance::ShuffleStorageName(options.ordering.storage)
@@ -67,7 +67,7 @@ int Run(const Options &options) {
     config.block_size = options.ordering.block_size;
     config.vector_block_size = options.vector_block_size;
     config.level_config = levels;
-    config.method = options.method;
+    config.method = method;
     config.out_graph_path = artifacts.Graph();
     config.out_meta_path = artifacts.Layout();
     // Reject impossible geometry before the expensive all-node ordering pass.
@@ -75,7 +75,7 @@ int Run(const Options &options) {
                                          sizeof(int), ranges, config);
     // Ordering changes only physical placement; labels and internal edge IDs
     // retain their original meaning. Diagnostics do not select the ordering.
-    auto orders = alliance::ComputeMultiLevelShuffleOrders(index.get(), levels, options.method);
+    auto orders = alliance::ComputeMultiLevelShuffleOrders(index.get(), levels, method);
     index->ReportPhaseRss("shuffle-orders", 0);
     auto layout = alliance::ExportMultiLevelLayout(index.get(), config, orders);
     index->ReportPhaseRss("shuffle-export", 0);

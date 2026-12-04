@@ -8,6 +8,7 @@
 //
 // Run: ./bin/test_multilevel_search
 
+#include "../support/window_fixture.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -210,7 +211,8 @@ int main() {
   const std::string graph_path = tmp_dir + "/test_ml_search_graph.bin";
   std::remove(graph_path.c_str());
 
-  AllianceIndexDisk<int, float> idx(n, d, M, efc, "l2", graph_path, o, wp, /*auto_raise_wp=*/false);
+  AllianceIndexDisk<int, float> idx(n, d, M, efc, "l2", graph_path, o,
+                                    alliance::test::BottomWindows(n, o, wp));
   // Configure search quantization before the public build entry populates
   // the graph; construction itself does not use RaBitQ codes.
   idx.curvec_num_ = n;

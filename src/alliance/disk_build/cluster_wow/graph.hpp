@@ -102,8 +102,8 @@ public:
       Assign(u, l, kept);
     }
   }
-  void Build(size_t ef, size_t passes, int threads) {
-    if (ef < m_ || !passes || threads < 1)
+  void Build(size_t ef, int threads) {
+    if (ef < m_ || threads < 1)
       throw std::invalid_argument("cluster WoW: invalid build tuning");
     std::vector<std::unique_ptr<Scratch>> scratch;
     for (int t = 0; t < threads; ++t)
@@ -115,26 +115,24 @@ public:
 #pragma omp parallel num_threads(threads)
     {
       auto &s = *scratch[omp_get_thread_num()];
-      for (size_t pass = 0; pass < passes; ++pass) {
-        for (size_t begin = 0; begin < n_; begin += 2048) {
-          const size_t end = std::min(n_, begin + 2048);
+      for (size_t begin = 0; begin < n_; begin += 2048) {
+        const size_t end = std::min(n_, begin + 2048);
 #pragma omp for schedule(dynamic, 16)
-          for (size_t u = begin; u < end; ++u) {
-            if (failed.load(std::memory_order_relaxed))
-              continue;
-            try {
-              s.selected.clear();
-              s.carry.clear();
-              for (size_t l = half_.size() - 1; l > 0; --l)
-                Refine(uint32_t(u), l, ef, s);
-            } catch (...) {
+        for (size_t u = begin; u < end; ++u) {
+          if (failed.load(std::memory_order_relaxed))
+            continue;
+          try {
+            s.selected.clear();
+            s.carry.clear();
+            for (size_t l = half_.size() - 1; l > 0; --l)
+              Refine(uint32_t(u), l, ef, s);
+          } catch (...) {
 #pragma omp critical(alliance_cluster_wow_error)
-              {
-                if (!error)
-                  error = std::current_exception();
-              }
-              failed.store(true, std::memory_order_relaxed);
+            {
+              if (!error)
+                error = std::current_exception();
             }
+            failed.store(true, std::memory_order_relaxed);
           }
         }
       }

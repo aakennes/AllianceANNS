@@ -15,8 +15,8 @@ else
   BASE_NAME=sift_base.fvecs; ATTR_NAME=sift_base.attribute.ibin
 fi
 OUT_DIR=$ROOT_DIR/build/_p3; GRAPH_FILE=; META_FILE=; CHECKPOINT_META=
-BASEVEC=; BASEATT=; M=32; EFC=256; O=4; WP=5; THREADS=32
-WOW_EFC=256; RESIDENT_BUILDER=left_stream; RESIDENT_BATCH=256; BUILD_MEM_GB=1.0; WIN_ANCHOR=top
+BASEVEC=; BASEATT=; M=32; EFC=256; O=4; THREADS=32
+RESIDENT_BUILDER=left_stream; RESIDENT_BATCH=256; BUILD_MEM_GB=1.0
 DRY_RUN=false; RESUME=false; REPORT_ONLY=false; EXTRA=()
 die() { echo "ERROR: $*" >&2; exit 2; }
 while (($#)); do
@@ -25,15 +25,15 @@ while (($#)); do
       cat <<'EOF'
 Usage: bash scripts/legacy/disk_build_common.sh {arxiv|sift1m} [options]
 Compatibility helper; the JSON workflow uses build.sh DATASET.
-Defaults: M32 efc256 o4 wp5 threads32 wow_efc256 resident_builder left_stream resident_batch256 build_mem_gb1.0 win_anchor top.
+Defaults: M32 efc256 o4 threads32 resident_builder left_stream resident_batch256 build_mem_gb1.0.
 Arxiv outputs build/_p3/wp1_{graph,meta,ckpt}.bin; SIFT outputs sift_wp1_*.
 disk_search_common.sh uses the same default graph/meta paths. Existing outputs are never overwritten.
 Options: --data_root DIR --out_dir DIR --basevec FILE --baseatt FILE
   --graph_file FILE --meta_file FILE --checkpoint_meta FILE --space l2|ip
-  --m N --efc N --o N --wp N --threads N --wow_efc N --resident_builder left_stream --resident_batch N
-  --build_mem_gb GB --win_anchor top|bottom --resume --dry_run --help
+  --m N --efc N --o N --threads N --resident_builder left_stream --resident_batch N
+  --build_mem_gb GB --resume --dry_run --help
   --n_limit N --centroids FILE --cids FILE --cluster_centroids FILE --cluster_cids FILE
-  --rabitq_bits N --node_page_bytes N --enum_thresh N --wow_thresh N --build_mem_report
+  --rabitq_bits N --node_page_bytes N --wow_thresh N --build_mem_report
 --build_mem_report reads inputs and prints the plan without creating outputs or logs;
 it may inspect existing graph/meta paths. --dry_run only prints the command.
 For a new build after an earlier run, choose a new --out_dir (and use it as search --model_dir).
@@ -47,10 +47,10 @@ EOF
       [[ $2 == 1 ]] || die "resident refinement passes are retired; --wow_passes accepts only 1"
       shift 2 ;;
     --build_mem_report) REPORT_ONLY=true; EXTRA+=("$1"); shift ;;
-    --n_limit|--centroids|--cids|--cluster_centroids|--cluster_cids|--rabitq_bits|--node_page_bytes|--enum_thresh|--wow_thresh)
+    --n_limit|--centroids|--cids|--cluster_centroids|--cluster_cids|--rabitq_bits|--node_page_bytes|--wow_thresh)
       (($#>=2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       EXTRA+=("$1" "$2"); shift 2 ;;
-    --data_root|--out_dir|--basevec|--baseatt|--graph_file|--meta_file|--checkpoint_meta|--space|--m|--efc|--o|--wp|--threads|--wow_efc|--resident_builder|--resident_batch|--build_mem_gb|--win_anchor)
+    --data_root|--out_dir|--basevec|--baseatt|--graph_file|--meta_file|--checkpoint_meta|--space|--m|--efc|--o|--threads|--resident_builder|--resident_batch|--build_mem_gb)
       (($#>=2)) && [[ $2 != --* && -n $2 ]] || die "missing value for $1"
       key=${1#--}; printf -v "${key^^}" '%s' "$2"; shift 2 ;;
     *) die "unknown option: $1" ;;
@@ -59,7 +59,7 @@ done
 BASEVEC=${BASEVEC:-$DATA_ROOT/$BASE_NAME}; BASEATT=${BASEATT:-$DATA_ROOT/$ATTR_NAME}
 GRAPH_FILE=${GRAPH_FILE:-$OUT_DIR/${NAME}_graph.bin}; META_FILE=${META_FILE:-$OUT_DIR/${NAME}_meta.bin}
 CHECKPOINT_META=${CHECKPOINT_META:-$OUT_DIR/${NAME}_ckpt.bin}
-for key in M EFC O WP THREADS WOW_EFC RESIDENT_BATCH; do
+for key in M EFC O THREADS RESIDENT_BATCH; do
   [[ ${!key} =~ ^[0-9]+$ ]] || die "$key must be a nonnegative integer"
 done
 [[ $RESIDENT_BUILDER == left_stream ]] || die 'resident builder is retired or unknown; only left_stream is supported'
@@ -67,10 +67,9 @@ done
 ((M>0 && EFC>0 && O>1 && THREADS>0)) || die 'm/efc/threads must be positive, o>1'
 [[ $BUILD_MEM_GB =~ ^[0-9]+([.][0-9]+)?$ ]] || die 'invalid build_mem_gb'
 [[ $SPACE == l2 || $SPACE == ip ]] || die 'space must be l2 or ip'
-[[ $WIN_ANCHOR == top || $WIN_ANCHOR == bottom ]] || die 'invalid win_anchor'
 args=(--basevec "$BASEVEC" --baseatt "$BASEATT" --graph_file "$GRAPH_FILE" --meta_file "$META_FILE"
-  --checkpoint_meta "$CHECKPOINT_META" --m "$M" --efc "$EFC" --o "$O" --wp "$WP" --threads "$THREADS" --space "$SPACE"
-  --wow_efc "$WOW_EFC" --resident_builder "$RESIDENT_BUILDER" --resident_batch "$RESIDENT_BATCH" --build_mem_gb "$BUILD_MEM_GB" --win_anchor "$WIN_ANCHOR")
+  --checkpoint_meta "$CHECKPOINT_META" --m "$M" --efc "$EFC" --o "$O" --threads "$THREADS" --space "$SPACE"
+  --resident_builder "$RESIDENT_BUILDER" --resident_batch "$RESIDENT_BATCH" --build_mem_gb "$BUILD_MEM_GB")
 if ((${#EXTRA[@]}>0)); then args+=("${EXTRA[@]}"); fi
 if $RESUME; then args+=(--resume); fi
 printf '%q ' "$BIN_DIR/alliance_build_disk" "${args[@]}"; printf '\n'

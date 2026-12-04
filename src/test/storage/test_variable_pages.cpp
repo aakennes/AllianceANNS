@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "shuffle/layout.hpp"
 #include "build/disk_build_geometry.hpp"
@@ -100,16 +101,14 @@ static void Case(const fs::path &root, size_t d, size_t page, bool final_shape) 
     }
   }
   auto graph = (dir / "graph").string(), meta = (dir / "meta").string();
-  Index idx(n, d, m, 64, "l2", graph, 4, wp, false, 32, page, WindowAnchor::kTop);
+  Index idx(n, d, m, 64, "l2", graph, 4, alliance::test::TopWindows(n, 4, wp, m), page);
   idx.curvec_num_ = n;
   idx.InitRaBitQ((dir / "centers").string(), (dir / "cids").string(), "l2", 3);
   idx.build_config_.left_stream_build_ = true;
   idx.build_config_.left_stream_batch_ = 16;
   idx.build_config_.wow_threshold_ = 256;
-  idx.build_config_.wow_efc_ = 64;
   idx.build_config_.build_mem_gb_ = 1;
   idx.build_config_.cluster_K_ = 2;
-  idx.build_config_.cluster_wow_efc_ = 64;
   idx.Build(base.data(), attr.data(), n, 2);
   idx.Save(meta);
   idx.graph_file_->Sync();
@@ -197,16 +196,16 @@ int main() {
     Case(root, 256, 8192, false);
     bool rejected = false;
     try {
-      Index bad(128, 1536, 32, 64, "l2", (root / "bad").string(), 4, 6, false, 32, 4096,
-                WindowAnchor::kTop);
+      Index bad(128, 1536, 32, 64, "l2", (root / "bad").string(), 4,
+                alliance::test::TopWindows(128, 4, 6, 32), 4096);
     } catch (const std::exception &) {
       rejected = true;
     }
     Check(rejected && !fs::exists(root / "bad"), "undersized page accepted/touched output");
     rejected = false;
     try {
-      Index bad(128, 128, 8, 32, "l2", (root / "bad12").string(), 4, 3, false, 32, 12288,
-                WindowAnchor::kTop);
+      Index bad(128, 128, 8, 32, "l2", (root / "bad12").string(), 4,
+                alliance::test::TopWindows(128, 4, 3, 8), 12288);
     } catch (const std::exception &) {
       rejected = true;
     }

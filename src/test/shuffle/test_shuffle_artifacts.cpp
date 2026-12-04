@@ -123,7 +123,7 @@ int main() {
       // vector page is already known to be impossible from metadata geometry.
       const auto source = root / "geometry-source";
       auto index = std::make_unique<alliance::AllianceIndexDisk<int, float>>(
-          4, 256, 4, 8, "l2", source.string(), 2, 2, false);
+          4, 256, 4, 8, "l2", source.string(), 2);
       std::vector<float> vectors(4 * 256, 0.0f);
       const int attributes[] = {0, 1, 2, 3};
       index->PopulateElements(vectors.data(), attributes, 4);

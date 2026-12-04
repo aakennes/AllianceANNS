@@ -18,11 +18,8 @@ void ExecuteBuild(AllianceIndexDisk<att_t, vec_t> &index, const BuildInvocation 
   index.build_config_.merge_build_threads_ = threads;
   size_t n = index.curvec_num_;
 
-  fprintf(
-      stderr,
-      "Build(disk): n=%zu, dim=%zu, M=%zu, o=%zu, enum_threshold=%zu, wow_threshold=%zu, threads=%d\n",
-      n, index.vec_d_, index.M_, index.o_, index.enum_threshold_,
-      index.build_config_.wow_threshold_, threads);
+  fprintf(stderr, "Build(disk): n=%zu, dim=%zu, M=%zu, o=%zu, wow_threshold=%zu, threads=%d\n", n,
+          index.vec_d_, index.M_, index.o_, index.build_config_.wow_threshold_, threads);
   fprintf(stderr, "  wp=%zu, win_anchor=%s, window_size: ", index.wp_,
           WindowAnchorName(index.win_anchor_));
   for (size_t i = 0; i <= index.wp_; ++i)

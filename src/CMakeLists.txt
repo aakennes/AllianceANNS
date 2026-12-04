@@ -69,6 +69,7 @@ target_include_directories(alliance_search_objects PRIVATE ${CMAKE_CURRENT_SOURC
 add_library(alliance_layout_objects OBJECT
     alliance/layout/index_disk_layout.cpp
     alliance/layout/index_disk_static_cache.cpp
+    alliance/layout/adaptive_pages.cpp
     alliance/shuffle/stages/level_plan.cpp
     alliance/shuffle/stages/orders.cpp
     alliance/shuffle/order/margo.cpp

@@ -1,5 +1,6 @@
 #include "search/refinement_score_cache.hpp"
 #pragma once
+#include "search/adaptive_pages.hpp"
 // alliance/index/index_disk.hpp -- SSD-resident phased build (AllianceIndexDisk)
 //
 // Disk-backed counterpart of AllianceIndex's Build. Graph edges and
@@ -54,12 +55,13 @@ public:
   /// Build constructor: creates a fresh on-disk graph file.
   /// `node_page_bytes` overrides the per-node page size; 0 (the default) picks the
   /// smallest multiple of kMinNodePageBytes that holds one node record.
-  /// `win_anchor` picks which end of the rank-window ladder is pinned -- see
-  /// alliance/storage/window_ladder.hpp.
   AllianceIndexDisk(size_t max_elements, size_t vec_d, size_t M, size_t efc, std::string space_name,
-                    std::string graph_file_path, size_t o = 4, size_t wp = 10,
-                    bool auto_raise_wp = true, size_t enum_threshold = 2048,
-                    size_t node_page_bytes = 0, WindowAnchor win_anchor = WindowAnchor::kBottom);
+                    std::string graph_file_path, size_t o = 4, size_t node_page_bytes = 0);
+
+  /// Allocate storage using the supplied window ladder without deriving it from the row count.
+  AllianceIndexDisk(size_t max_elements, size_t vec_d, size_t M, size_t efc, std::string space_name,
+                    std::string graph_file_path, size_t o, WindowLadder ladder,
+                    size_t node_page_bytes = 0);
 
   /// Default load requires raw graph storage. Explicit ML-only load defers
   /// search readiness until a complete shuffled neighbor/vector layout loads.
@@ -323,7 +325,6 @@ public:
   std::unique_ptr<PagedFile> graph_file_;
 
   disk_build::BuildConfig build_config_;
-  size_t enum_threshold_{2048};
   WindowAnchor win_anchor_{WindowAnchor::kBottom};
   // Checkpoint state is distinct from the policy for the next build session.
   bool left_stream_complete_{false};
@@ -701,13 +702,14 @@ public:
   std::vector<StaticNodeMeta64> static_node_meta64_; // populated only after 32-bit overflow
   std::vector<StaticNodeMeta> static_node_meta_;     // build-time only; v2 persistence
   StaticNodeLookup static_node_lookup_;              // compact shared read-only query lookup
+  AdaptivePages adaptive_pages_;
   size_t StaticMetadataBytes() const {
-    return static_node_meta_.capacity() * sizeof(StaticNodeMeta) +
+    return adaptive_pages_.MetadataBytes() + static_node_meta_.capacity() * sizeof(StaticNodeMeta) +
            static_node_meta64_.capacity() * sizeof(StaticNodeMeta64) + static_node_lookup_.Bytes();
   }
   size_t StaticResidentBytes() const {
     return (static_cache_bytes_ ? ((static_cache_bytes_ + 4095) & ~size_t(4095)) : 0) +
-           StaticMetadataBytes();
+           adaptive_pages_.PayloadBytes() + StaticMetadataBytes();
   }
   char *static_cache_buf_{nullptr};     // contiguous buffer of per-node records
   size_t static_cache_bytes_{0};        // size of static_cache_buf_
@@ -735,7 +737,8 @@ public:
   // Build new v2 sidecars using existing graph blocks; graph is never rewritten.
   // Each output must be new. Budget covers query-resident payload and metadata.
   void PrepareStaticCacheSidecars(const std::string &graph, const std::string &sidecar,
-                                  const std::vector<std::pair<std::string, size_t>> &outputs);
+                                  const std::vector<std::pair<std::string, size_t>> &outputs,
+                                  const std::string &page_directory = {}, size_t page_budget = 0);
   // ---- Static cache stage 3: buffer fill + persistence ----
   // Allocate static_cache_buf_ (page-aligned) based on static_node_meta_ layout.
   void AllocateStaticCacheBuffer();

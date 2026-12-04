@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
         std::filesystem::remove_all(path);
       }
     } cleanup{folder};
-    Index index(4, 128, 8, 24, "l2", folder + "/graph", 2, 0, false, 64);
+    Index index(4, 128, 8, 24, "l2", folder + "/graph", 2);
     std::ofstream dump;
     if (argc == 3 && std::string(argv[1]) == "--dump") {
       dump.open(argv[2]);

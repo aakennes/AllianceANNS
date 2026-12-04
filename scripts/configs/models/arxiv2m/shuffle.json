@@ -1,7 +1,7 @@
 {
   "parameters": {
-    "space": "ip",
-    "shuffle_mem_gb": 1
+    "space": "ip"
   },
+  "cache_format": "pages",
   "static_budget_bytes": 268435456
 }

@@ -1,12 +1,12 @@
 {
   "parameters": {
     "space": "ip",
-    "beam_width": 32,
-    "rerank_beam_width": 32,
-    "entry_sampling": "navigation",
+    "beam_width": 8,
+    "rerank_beam_width": 64,
     "rabitq_centroids": "/absolute/path/to/arxiv2m/inputs/centroids256.fvecs",
     "rabitq_cids": "/absolute/path/to/arxiv2m/inputs/cids256.ivecs"
   },
+  "page_cache": {"init": "equal", "batch": 512},
   "quant_checkpoint": "/absolute/path/to/arxiv2m/index/quantization.bin",
   "fingerprint": "REPLACE_WITH_CHECKPOINT_FINGERPRINT"
 }

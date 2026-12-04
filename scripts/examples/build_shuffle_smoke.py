@@ -86,22 +86,22 @@ def run(a):
     root.mkdir(parents=True, exist_ok=a.resume)
     bindir = a.bin.resolve()
     for name, dim, wp, gb in [
-            ('arxiv2m', 384, 5, 1), ('laion10m', 512, 6, 5)]:
+            ('arxiv2m', 384, 0, 1), ('laion10m', 512, 0, 5)]:
         job = root / name; job.mkdir(exist_ok=a.resume)
         if not (job / 'inputs.json').exists(): prepare(job, dim)
         common = [bindir / 'alliance_build_disk', '--basevec', job / 'base.fbin',
             '--basevec_format', 'bin', '--baseatt', job / 'attrs.i32', '--m', 32,
-            '--efc', 256, '--o', 4, '--wp', wp, '--win_anchor', 'top', '--threads', 32,
+            '--efc', 256, '--o', 4, '--threads', 32,
             '--space', 'ip', '--rabitq_bits', 3, '--centroids', job / 'centroids.fvecs',
-            '--cids', job / 'cids.ivecs', '--node_page_bytes', 4096, '--enum_thresh', 2048,
-            '--build_mem_gb', gb, '--wow_efc', 256,
+            '--cids', job / 'cids.ivecs', '--node_page_bytes', 4096,
+            '--build_mem_gb', gb,
             '--resident_builder', 'left_stream', '--resident_batch', 256,
             '--cluster_builder', 'wow', '--cluster_partition', 'vamana',
             '--cluster_K', 0,
-            '--cluster_wow_efc', 256, '--cluster_wow_passes', 1,
+
             '--graph_file', job / 'graph.bin', '--meta_file', job / 'meta.bin',
             '--checkpoint_meta', job / 'checkpoint.meta']
-        if a.no_raw: common += ['--rawvec_export', 'off']
+        if not a.no_raw: common += ['--rawvec_export', 'on']
         if not (a.resume and (job / 'build.json').exists() and json.loads((job / 'build.json').read_text())['returncode']==0):
             execute(job, 'memory_plan', common + ['--build_mem_report'], memory=gb * 1024**3)
             execute(job, 'build', common, memory=gb * 1024**3)
@@ -127,10 +127,10 @@ def run(a):
         if not (a.resume and (job / 'shuffle.json').exists() and json.loads((job / 'shuffle.json').read_text())['returncode']==0):
             execute(job, 'shuffle', [bindir / 'alliance_shuffle_disk', '--graph_file', job / 'graph.bin',
             '--meta_file', job / 'meta.bin', '--out_graph_file', job / 'ml_graph.bin',
-            '--out_meta_file', job / 'shuffle.meta.bin', '--method', 'affinitymargo', '--multi_level',
-            '--level_k', 2, '--level_m', 2, '--shuffle_o', 2, '--block_size', 4096,
+            '--out_meta_file', job / 'shuffle.meta.bin',
+            '--level_k', 2, '--level_m', 2, '--block_size', 4096,
             '--cids', job / 'cids.ivecs',
-            '--shuffle_threads', 32, '--shuffle_mem_gb', gb,
+            '--shuffle_threads', 32, '--shuffle_storage', 'auto', '--shuffle_memory_mib', int(gb * 1024),
             '--space', 'ip'])
         if (bindir / 'alliance_verify_layout').exists():
             execute(job, 'full_readback', [bindir / 'alliance_verify_layout', '--graph', job / 'graph.bin',
@@ -145,6 +145,10 @@ def run(a):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--bin', type=Path, required=True)
-    p.add_argument('--output', type=Path, required=True); p.add_argument('--no-raw', action='store_true'); p.add_argument('--resume', action='store_true')
+    p.add_argument('--output', type=Path, required=True)
+    export = p.add_mutually_exclusive_group()
+    export.add_argument('--no-raw', action='store_true', default=True, help=argparse.SUPPRESS)
+    export.add_argument('--export-raw', dest='no_raw', action='store_false')
+    p.add_argument('--resume', action='store_true')
     p.add_argument('--finalizer', type=Path)
     run(p.parse_args())

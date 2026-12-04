@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 namespace alliance {
@@ -20,9 +21,9 @@ struct DiskSearchPolicy {
   size_t navigation_budget{256};
   size_t navigation_count{16};
   enum class FilterMode { Legacy, Graph, Prefilter, Auto };
-  // Runtime policy, independent of build windows and serialized index format.
   FilterMode filter_mode{FilterMode::Legacy};
-  size_t prefilter_threshold{8192}; // Auto: inclusive, actual range cardinality.
+  // An explicit inclusive count overrides the window rule in automatic routing.
+  std::optional<size_t> prefilter_threshold;
   // Zero selects max(k, efs * max(1, rerank_candidate_factor)), capped by
   // range cardinality. An explicit nonzero budget must be at least k.
   size_t prefilter_rerank{0};

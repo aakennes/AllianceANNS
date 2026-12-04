@@ -65,11 +65,11 @@ def run(args, root):
     vecs(root / "gt", gt, "i")
     common = [args.build, "--basevec", root / "base", "--baseatt", root / "attrs",
               "--centroids", root / "centroids", "--cids", root / "cids",
-              "--m", 8, "--efc", 32, "--o", 2, "--wp", 2, "--enum_thresh", 64,
-              "--wow_thresh", 256, "--wow_efc", 32, "--threads", 1,
+              "--m", 8, "--efc", 32, "--o", 2,
+              "--wow_thresh", 256, "--threads", 1,
               "--cluster_builder", "wow", "--resident_builder", "left_stream"]
     cases = {}
-    for mode in ("default", "off"):
+    for mode in ("on", "off"):
         directory = root / mode
         directory.mkdir()
         graph, meta = directory / "graph", directory / "meta"
@@ -77,15 +77,16 @@ def run(args, root):
                             "--checkpoint_meta", directory / "checkpoint"]
         if mode == "off":
             Path(str(graph) + ".rawvecs").write_bytes(b"existing rawvec must remain unchanged")
-            command += ["--rawvec_export", "off"]
+        else:
+            command += ["--rawvec_export", "on"]
         result = execute(command)
         (directory / "build.log").write_text(result.stdout + result.stderr)
         offset, size, raw_path, header = vector_path_offset(meta)
-        assert bool(size) == (mode == "default")
-        assert header[2] == 2 and header[6] == n
+        assert bool(size) == (mode == "on")
+        assert header[2] == 0 and header[6] == n
         cases[mode] = (graph, meta, command)
     graph, meta, command = cases["off"]
-    default_graph, default_meta, _ = cases["default"]
+    default_graph, default_meta, _ = cases["on"]
     assert sha(graph) == sha(default_graph), "raw export changed graph bytes"
     normalized = []
     for path in (meta, default_meta):
@@ -135,9 +136,12 @@ def run(args, root):
     hardlink.unlink()
 
     # A checkpoint with unfinished layers must never authorize cleanup.
+    # Layer zero is also the initial progress counter. Clear the independent
+    # LeftStream completion bit while keeping the counter and graph intact.
     data = bytearray(meta.read_bytes())
-    start, size, _, _ = vector_path_offset(meta)
-    struct.pack_into("<Q", data, start + 8 + size, 0)
+    marker_offset = data.rindex(struct.pack("<I", 0x3157534C))
+    assert data[marker_offset + 20] == 1
+    data[marker_offset + 20] = 0
     incomplete = meta.with_name("incomplete.meta")
     incomplete.write_bytes(data)
     bad = list(finalize)
@@ -154,20 +158,6 @@ def run(args, root):
     assert not marker.exists()
     assert all(sha(Path(path)) == digest for path, digest in original.items())
 
-    # Layer-zero progress defaults to zero even before a layer is built. A
-    # geometry-only equality is insufficient evidence to close its resume window.
-    zero = root / "zero_layer"
-    zero.mkdir()
-    zero_build = list(common)
-    zero_build[zero_build.index("--wp") + 1] = 0
-    execute(zero_build + ["--graph_file", zero / "graph", "--meta_file", zero / "meta"])
-    zero_finalize = list(finalize)
-    for flag, value in (("--artifact-root", zero), ("--graph", zero / "graph"),
-                        ("--meta", zero / "meta")):
-        zero_finalize[zero_finalize.index(flag) + 1] = value
-    refused = execute(zero_finalize + apply, False)
-    assert "independent build-completion proof" in refused.stderr
-    assert (zero / "graph.buildvecs").exists() and not (zero / "graph.build.finalized.json").exists()
 
     # Crash window: accepted marker is durable, but no unlink has happened.
     spec = importlib.util.spec_from_file_location("artifact_finalizer", str(args.finalizer))
@@ -234,12 +224,29 @@ def run(args, root):
                       "--ml_cache_auto", 0, "--ml_cache_bytes", 0])
     assert re.search(r"unique_recall=1(?:\.0+)?\s", search.stdout), search.stdout
     assert "short_results=0 queries=4" in search.stdout, search.stdout
-    print("BUILD_ARTIFACTS_PASS raw_default/off byte_parity retained/apply lock incomplete symlink hardlink boundary retry shuffle search")
+    # Alternate between graph and prefilter routes on a shared worker pool.
+    # The second batch must not inherit landing IDs from the first batch.
+    source = ["--graph_file", graph, "--meta_file", meta,
+              "--ml_graph_file", ml, "--ml_meta_file", layout]
+    pages = root / "pages"
+    execute([args.cache, *source, "--out_pages", pages, "--budgets", 65536])
+    mixed = root / "mixed"
+    mixed.write_bytes(b"".join(struct.pack("<ii", 0, hi) for hi in [127, 127, 31, 31]))
+    for batch, boundaries, counted in [(0, 0, 0), (1, 3, 2), (2, 1, 2), (3, 1, 2)]:
+        report = execute([args.search, *source, "--query_vec", root / "query",
+                          "--query_rng", mixed, "--k", 10, "--efs", 64, "--threads", 2,
+                          "--pipeline", 1, "--entry_sampling", "range", "--filter_mode", "auto",
+                          "--prefilter_threshold", 32, "--static_cache_pages", pages,
+                          "--static_cache_budget_bytes", 65536, "--static_cache_batch", batch])
+        expected = f"batches={boundaries} counted_graph_queries={counted} reads=0"
+        assert expected in report.stdout, report.stdout
+
+    print("BUILD_ARTIFACTS_PASS raw_on/default_off byte_parity retained/apply lock incomplete symlink hardlink boundary retry shuffle search")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for name in ("build", "shuffle", "search", "verifier", "finalizer"):
+    for name in ("build", "shuffle", "search", "cache", "verifier", "finalizer"):
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     for key, value in vars(args).items():

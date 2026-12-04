@@ -1,5 +1,6 @@
 // Real O_DIRECT operations with observable kernel submissions. Exceptions are
 // injected while OTHER requests are still outstanding, not just at entry.
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "shuffle/layout.hpp"
 #include "support/partition_io_fixture.hpp"
@@ -288,10 +289,10 @@ int main(int argc, char **argv) {
     Rows(scratch.path / "ids", ids, 1);
     const std::string graph = (scratch.path / "graph").string(),
                       ml = (scratch.path / "ml").string();
-    auto owner = std::make_unique<Index>(n, d, 16, 64, "l2", graph, 2, 2, false, 32);
+    auto owner = std::make_unique<Index>(n, d, 16, 64, "l2", graph, 2,
+                                         alliance::test::BottomWindows(n, 2, 2, 32));
     auto &idx = *owner;
     idx.build_config_.cluster_K_ = 4;
-    idx.build_config_.cluster_wow_efc_ = 64;
     idx.build_config_.wow_threshold_ = 64;
     idx.InitRaBitQ((scratch.path / "centers").string(), (scratch.path / "ids").string(), "l2", 3);
     idx.Build(base.data(), attrs.data(), n, 1);
@@ -420,7 +421,7 @@ int main(int argc, char **argv) {
     for (int mode : {2, 6}) {
       // Fresh graph per fault: never retry a partly written resident phase.
       Index resident(n, d, 16, 64, "l2", (scratch.path / ("left_" + std::to_string(mode))).string(),
-                     2, 2, false, 32);
+                     2, alliance::test::BottomWindows(n, 2, 2, 32));
       resident.build_config_.left_stream_batch_ = 300;
       resident.build_config_.merge_build_threads_ = 1;
       resident.PopulateElements(base.data(), attrs.data(), n);

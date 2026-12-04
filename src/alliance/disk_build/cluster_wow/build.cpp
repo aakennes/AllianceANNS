@@ -109,7 +109,7 @@ void WriteClusterSpill(const disk_build::ClusterSpillPlan &plan, size_t cluster,
 template <typename att_t, typename vec_t>
 void AllianceIndexDisk<att_t, vec_t>::BuildClusterWoWEdgesDisk(
     const disk_build::ClusterSpillPlan &plan) {
-  if (!build_config_.cluster_wow_passes_ || build_config_.cluster_wow_efc_ < M_ ||
+  if (efc_ < M_ ||
       plan.start_layer < 1)
     throw std::invalid_argument("invalid cluster WoW configuration");
   const auto started = std::chrono::steady_clock::now();
@@ -180,7 +180,7 @@ void AllianceIndexDisk<att_t, vec_t>::BuildClusterWoWEdgesDisk(
       seed_seconds = seconds_since(seed_t0);
     }
     const auto wow_t0 = std::chrono::steady_clock::now();
-    graph->Build(build_config_.cluster_wow_efc_, build_config_.cluster_wow_passes_,
+    graph->Build(efc_,
                  build_config_.merge_build_threads_);
     const double wow_seconds = seconds_since(wow_t0);
     const auto spill_t0 = std::chrono::steady_clock::now();
@@ -192,9 +192,9 @@ void AllianceIndexDisk<att_t, vec_t>::BuildClusterWoWEdgesDisk(
     fprintf(stderr, "[wow_stage_times] cluster=%zu vectors=%.6f seed=%.6f refine=%.6f spill=%.6f\n",
             c, load_seconds, seed_seconds, wow_seconds, spill_seconds);
     fprintf(stderr,
-            "[ClusterWoW] cluster=%zu n=%zu layers=%zu efc=%zu passes=%zu "
+            "[ClusterWoW] cluster=%zu n=%zu layers=%zu efc=%zu "
             "distances=%zu expansions=%zu seconds=%.3f\n",
-            c, n, plan.L, build_config_.cluster_wow_efc_, build_config_.cluster_wow_passes_,
+            c, n, plan.L, efc_,
             graph->distances, graph->expansions,
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     disk_build::CompleteMemoryPhase("Phase2 cluster WoW", p.base_bytes + p.pass_a_bytes,

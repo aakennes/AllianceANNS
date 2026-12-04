@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "shuffle/layout.hpp"
 #include "benchmark/io_observer.hpp"
@@ -175,7 +176,8 @@ static void Case(const fs::path &root, size_t dim, size_t vector_page) {
     }
   }
   {
-    Index build(n, dim, 8, 32, "l2", graph, 2, 2, false, 32, vector_page);
+    Index build(n, dim, 8, 32, "l2", graph, 2, alliance::test::BottomWindows(n, 2, 2, 32),
+                vector_page);
     build.InitRaBitQ(centers, cids, "l2", 1);
     build.vec_file_path_ = raw;
     build.Build(base.data(), attrs.data(), n, 1);

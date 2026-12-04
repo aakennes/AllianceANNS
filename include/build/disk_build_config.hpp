@@ -12,9 +12,6 @@ struct BuildConfig {
   bool left_stream_build_{true};
   size_t left_stream_batch_{256};
   size_t wow_threshold_{0};
-  size_t wow_efc_{64};
-  size_t cluster_wow_efc_{256};
-  size_t cluster_wow_passes_{1};
   size_t cluster_K_{0}; // zero lets Vamana choose K against the whole-process budget
   // Measured maximum/average membership count, never a reassignment capacity cap.
   float cluster_balance_{1.15f};

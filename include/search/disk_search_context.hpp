@@ -15,6 +15,7 @@
 namespace alliance {
 
 struct DiskSearchContext : DiskSearchPolicy {
+  int landing_layer{-1}; // Set only for queries that enter the layered graph.
 private:
   // Declared first so buffers outlive both IO handlers during destruction.
   std::unique_ptr<SearchWorker> workspace_;

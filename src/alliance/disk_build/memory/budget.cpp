@@ -44,7 +44,7 @@ auto MemoryPlanner<att_t, vec_t>::PlanPhase15(size_t n) const -> Phase15Plan {
   size_t p15_fixed_scratch = p15_threads * n * sizeof(vl_type) + n;
   p15_fixed_scratch += p.batch_size * (M_ * sizeof(dist_id_pair) + sizeof(uint32_t)) +
                        p15_threads * (2 * (window_size_[0] / 2) * sizeof(dist_id_pair) +
-                                      64 * std::max(wow_efc_, M_) + 128 * M_ + 4096) +
+                                      64 * std::max(efc_, M_) + 128 * M_ + 4096) +
                        65536; // bounded extent requests/IO bookkeeping
 
   p.min_budget_gb_l1 = (p.base_bytes + p15_fixed_scratch +
@@ -147,7 +147,7 @@ auto MemoryPlanner<att_t, vec_t>::PlanUpperMemory(size_t n, bool include_report)
   const size_t L = std::max(p.cluster_layers, size_t(1));
   const size_t Mv = size_t(M_);
   p.rec_bytes = sizeof(uint32_t) * (1 + L) + L * Mv * sizeof(tableint);
-  p.thread_scratch_bytes = (std::max(cluster_wow_efc_, Mv) + 4 * Mv + 32) * 64;
+  p.thread_scratch_bytes = (std::max(efc_, Mv) + 4 * Mv + 32) * 64;
   // Gather staging is thread_local and remains live after partition assignment.
   const size_t gather_stage = p.threads * 256 * VecPageBytes();
   auto state_at = [&](size_t K) -> size_t {

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <exception>
 #include <omp.h>
+#include <iostream>
 
 namespace benchmark {
 namespace {
@@ -124,44 +125,94 @@ PipelineBatch RunPipelineBatch(SearchIndex &index, const SearchQueries &queries,
       ctx->ml_io_handler->ResetQueueProfile(&io_observer);
   }
 #endif
+  auto &pages = index.adaptive_pages_;
+  if (!options.static_cache_pages.empty()) {
+    if (index.static_cache_loaded_ || index.ml_layer_stride_ != 1)
+      throw std::invalid_argument("ranked pages require a plain all-layer layout");
+    pages.Prepare(options.static_cache_pages, options.ml_graph_file, index.ml_block_size_,
+                  options.static_cache_budget_bytes, index.ml_disk_blocks_per_level_,
+                  index.ml_layer_to_level_, options.static_cache_landing);
+    std::cout << "# page_cache_init: policy=" << options.static_cache_init
+              << " batch=" << options.static_cache_batch << " read_bytes=" << pages.PayloadBytes()
+              << " metadata_bytes=" << pages.MetadataBytes() << " pages=" << pages.Counts() << '\n';
+  }
+  const bool update = pages.Enabled() && options.static_cache_batch;
+  const size_t width = update ? std::min(nq, options.static_cache_batch) : nq;
+  std::vector<int> landings(update ? width : 0, -1);
+  size_t refreshes = 0, reads = 0, graph_queries = 0;
+  double update_ms = 0;
   PrintMemoryPhase("search_start", options.process_memory_budget_bytes);
   const auto batch_start = std::chrono::steady_clock::now();
+  // Each parallel region joins before the coordinator can recycle a page.
+  for (size_t first = 0; first < nq;) {
+    const size_t end = first + std::min(width, nq - first);
+    next_query.store(first, std::memory_order_relaxed);
 #pragma omp parallel num_threads(static_cast<int>(options.search_threads))
-  {
-    alliance::ScopedMultiLevelMetrics metric_batch(index);
-    const size_t tid = static_cast<size_t>(omp_get_thread_num());
+    {
+      alliance::ScopedMultiLevelMetrics metric_batch(index);
+      const size_t tid = static_cast<size_t>(omp_get_thread_num());
 #ifdef ALLIANCE_PIPELINE_PROFILE
-    worker_enter_ms[tid] =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - batch_start)
-            .count();
+      if (first == 0)
+        worker_enter_ms[tid] = std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - batch_start)
+                                   .count();
 #endif
-    while (!failed.load(std::memory_order_relaxed)) {
-      const size_t i = next_query.fetch_add(1, std::memory_order_relaxed);
-      if (i >= nq)
-        break;
-      try {
-        const auto start = std::chrono::steady_clock::now();
-        auto result = index.searchKNNMultiLevelPipeline(
-            query_vecs + i * d, efs, options.k, query_filters[i], search_contexts[tid].get());
-        latency_ms[i] =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                .count();
+      while (!failed.load(std::memory_order_relaxed)) {
+        const size_t i = next_query.fetch_add(1, std::memory_order_relaxed);
+        if (i >= end)
+          break;
+        try {
+          search_contexts[tid]->landing_layer = -1;
+          const auto start = std::chrono::steady_clock::now();
+          auto result = index.searchKNNMultiLevelPipeline(
+              query_vecs + i * d, efs, options.k, query_filters[i], search_contexts[tid].get());
+          latency_ms[i] =
+              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                  .count();
 #ifdef ALLIANCE_PIPELINE_PROFILE
-        if (worker_first_ms[tid] < 0)
-          worker_first_ms[tid] = latency_ms[i];
+          if (worker_first_ms[tid] < 0)
+            worker_first_ms[tid] = latency_ms[i];
 #endif
-        AppendResultLabels(result, results[i]);
-      } catch (...) {
-        errors[tid] = std::current_exception();
-        failed.store(true, std::memory_order_relaxed);
-        break;
+          if (update)
+            landings[i - first] = search_contexts[tid]->landing_layer;
+          AppendResultLabels(result, results[i]);
+        } catch (...) {
+          errors[tid] = std::current_exception();
+          failed.store(true, std::memory_order_relaxed);
+          break;
+        }
       }
+      worker_memory[tid] =
+          search_contexts[tid]->WorkspaceMemory(&index, index.ml_cache_config_.generation);
     }
-    worker_memory[tid] =
-        search_contexts[tid]->WorkspaceMemory(&index, index.ml_cache_config_.generation);
+    if (failed.load(std::memory_order_relaxed))
+      break;
+    if (update) {
+      const auto start = std::chrono::steady_clock::now();
+      for (size_t i = 0; i < end - first; ++i) {
+        if (landings[i] < 0)
+          continue;
+        pages.Record(index.ml_layer_to_level_.at(landings[i]));
+        ++graph_queries;
+      }
+      // A final batch has no subsequent queries to benefit from a refresh.
+      if (end < nq) {
+        reads += pages.Refresh();
+        ++refreshes;
+      }
+      update_ms +=
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+              .count();
+    }
+    first = end;
   }
   batch.seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - batch_start).count();
+  if (pages.Enabled())
+    std::cout << "# page_cache_updates: ef=" << efs << " batches=" << refreshes
+              << " counted_graph_queries=" << graph_queries << " reads=" << reads
+              << " bytes=" << reads * index.ml_block_size_ << " ms=" << update_ms
+              << " pages=" << pages.Counts() << '\n';
   PrintMemoryPhase("search_end", options.process_memory_budget_bytes);
   for (const auto &m : worker_memory)
     batch.retained += m;

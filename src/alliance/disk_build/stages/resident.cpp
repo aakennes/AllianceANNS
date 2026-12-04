@@ -27,7 +27,9 @@ ResidentStageResult RunResidentStage(AllianceIndexDisk<att_t, vec_t> &index, siz
               index.build_config_.wow_threshold_, plan.derived_threshold);
       throw std::runtime_error("ExecuteBuild: --wow_thresh over --build_mem_gb");
     }
-    if (resident_max == 0 && index.wp_ > 0) {
+    // An explicit threshold can select L0 even when L1 fits. The working-set
+    // check below still applies to the selected resident layers.
+    if (resident_max == 0 && index.wp_ > 0 && !index.build_config_.wow_threshold_) {
       fprintf(stderr, "  ERROR: budget %.2f GB cannot fit even layer 1; need >= %.2f GB.\n",
               index.build_config_.build_mem_gb_, plan.min_budget_gb_l1);
       throw std::runtime_error("ExecuteBuild: --build_mem_gb too small for layer 1");

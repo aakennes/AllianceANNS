@@ -1,4 +1,4 @@
-"""Independent replay of archived CaseLaw results; no historical runner imports.
+"""Independent replay of archived benchmark results.
 
 Only the documented native formats are accepted. NumPy is loaded on replay, not
 on CLI import. Input vectors are mapped read-only; exact L2 visits returned IDs.

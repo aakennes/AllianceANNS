@@ -8,6 +8,7 @@
 //
 // Run: ./bin/test_layout_export
 
+#include "../support/window_fixture.hpp"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -91,7 +92,8 @@ int main(int argc, char **argv) {
   const std::string graph_path = tmp_dir + "/test_layout_export_graph.bin";
   std::remove(graph_path.c_str());
 
-  AllianceIndexDisk<int, float> idx(n, d, M, efc, "l2", graph_path, o, wp, /*auto_raise_wp=*/false);
+  AllianceIndexDisk<int, float> idx(n, d, M, efc, "l2", graph_path, o,
+                                    alliance::test::BottomWindows(n, o, wp));
   idx.Build(base_vecs.data(), att_vec.data(), n, /*threads=*/1);
   idx.Save(tmp_dir + "/test_layout_export_index.meta");
 

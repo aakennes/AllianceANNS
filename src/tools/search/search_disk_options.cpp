@@ -10,7 +10,9 @@
 
 namespace benchmark {
 struct SearchOptionState {
+  bool page_options = false;
   bool has_ml_cache_total_bytes = false;
+  std::optional<size_t> legacy_worker_bytes;
   bool navigation_control_set = false;
   bool navigation_file_set = false, entry_sampling_set = false;
   bool has_rerank_policy = false, no_rerank_error_bound = false;
@@ -69,7 +71,19 @@ bool DiskSearchOptions::ParseAndValidate(int argc, char **argv) {
         throw std::invalid_argument("missing value for " + std::string(argv[i]));
       return argv[++i];
     };
-    if (strcmp(argv[i], "--memory_budget_bytes") == 0) {
+    if (std::string(argv[i]).rfind("--static_cache_", 0) == 0)
+      state.page_options = true;
+    if (strcmp(argv[i], "--static_cache_pages") == 0) {
+      static_cache_pages = next_value();
+    } else if (strcmp(argv[i], "--static_cache_init") == 0) {
+      static_cache_init = next_value();
+    } else if (strcmp(argv[i], "--static_cache_landing") == 0) {
+      static_cache_landing = next_value();
+    } else if (strcmp(argv[i], "--static_cache_budget_bytes") == 0) {
+      static_cache_budget_bytes = ParseNonnegativeSize(next_value());
+    } else if (strcmp(argv[i], "--static_cache_batch") == 0) {
+      static_cache_batch = ParseNonnegativeSize(next_value());
+    } else if (strcmp(argv[i], "--memory_budget_bytes") == 0) {
       process_memory_budget_bytes = ParseNonnegativeSize(next_value());
     } else if (strcmp(argv[i], "--packed_rabitq") == 0) {
       const auto v = ParseNonnegativeSize(next_value());
@@ -129,7 +143,7 @@ bool DiskSearchOptions::ParseAndValidate(int argc, char **argv) {
     } else if (strcmp(argv[i], "--ml_meta_file") == 0) {
       ml_meta_file = next_value();
     } else if (strcmp(argv[i], "--ml_cache_bytes") == 0) {
-      ml_cache_bytes = std::stoull(next_value());
+      state.legacy_worker_bytes = ParseNonnegativeSize(next_value());
     } else if (strcmp(argv[i], "--ml_cache_total_bytes") == 0) {
       ml_cache_total_bytes = ParseNonnegativeSize(next_value());
       state.has_ml_cache_total_bytes = true;
@@ -190,8 +204,6 @@ bool DiskSearchOptions::ParseAndValidate(int argc, char **argv) {
           throw std::invalid_argument("ef list must increase");
         efs_list.push_back(ef);
       }
-    } else if (strcmp(argv[i], "--recall_stop") == 0) {
-      recall_stop = std::stod(next_value());
     } else if (strcmp(argv[i], "--rerank_bound_alpha") == 0) {
       std::cerr
           << "ERROR: --rerank_bound_alpha was removed; the library model error is used without extra scaling. Remove this option.\n";
@@ -204,6 +216,8 @@ bool DiskSearchOptions::ParseAndValidate(int argc, char **argv) {
       query_limit = std::stoull(next_value());
     } else if (strcmp(argv[i], "--filter_mode") == 0) {
       filter_mode = next_value();
+      if (filter_mode.empty())
+        throw std::invalid_argument("--filter_mode requires a nonempty mode");
     } else if (strcmp(argv[i], "--prefilter_threshold") == 0) {
       prefilter_threshold = ParseNonnegativeSize(next_value());
     } else if (strcmp(argv[i], "--prefilter_rerank") == 0) {
@@ -237,6 +251,8 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
         << "Usage: alliance_search_disk --graph_file <path> --meta_file <path>\n"
         << "  --query_vec <path> --query_rng <path>\n"
         << "  [--gt_file <path>] [--k 10] [--space l2]\n"
+        << "  [--static_cache_pages DIR --static_cache_budget_bytes N --static_cache_batch 512]\n"
+        << "  [--static_cache_init equal|landing] [--static_cache_landing FILE] (batch 0 freezes pages)\n"
         << "  [--pipeline 0] [--beam_width 8]\n"
         << "  [--entry_sampling navigation|guided|global|range] [--entry_samples 256] [--entry_count 4]\n"
         << "    Default navigation for ML graph/auto; other routes retain guided.\n"
@@ -247,8 +263,8 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
         << "  [--threads 1] [--rerank_beam_width 8] [--io_budget_total 0]\n"
         << "    0=independent beams; otherwise split total outstanding requests across workers.\n"
         << "  [--efs <single ef>] [--query_limit 0]  (0=all queries)\n"
-        << "  [--filter_mode legacy|graph|prefilter|auto]  (default legacy; ML pipeline only)\n"
-        << "  [--prefilter_threshold 8192]  (auto: inclusive range cardinality)\n"
+        << "  [--filter_mode legacy|graph|prefilter|auto]  (default auto for ML pipeline, legacy otherwise)\n"
+        << "  [--prefilter_threshold N]  (auto: override C*C < W0*W1 with inclusive C <= N)\n"
         << "  [--prefilter_rerank 0]  (0=max(k,efs); otherwise >=k; independent of graph budget)\n"
         << "  [--rerank_policy error_bound|fixed|step|linear] (default error_bound for ML graph route)\n"
         << "    step: 2*k at ef<=2*k, 3*k at ef<=8*k, else 4*k.\n"
@@ -263,7 +279,7 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
         << "  [--rerank_bound_prescreen 0|1] (default 1 with error_bound policy) [--rerank_bound_rank_factor 1] [--rerank_warm_blocks 0]\n"
         << "    Scheme B: upper-bound rank factor*k prescreen, then exact top-k lower-bound checks.\n"
         << "  [--rerank_batch_blocks 32] (max requests/submit; rerank beam caps in-flight IO)\n"
-        << "  [--quant_checkpoint <path>] [--efs_list 40,80,160] [--recall_stop 0]\n"
+        << "  [--quant_checkpoint <path>] [--efs_list 40,80,160]\n"
         << "  [--ml_graph_file <path> --ml_meta_file <path>]\n"
         << "  [--ml_only] complete ML neighbors/vectors without opening raw graph/rawvec files;\n"
         << "    requires --pipeline 1 and explicit graph/auto/prefilter, forbids compare/requantization.\n"
@@ -273,9 +289,8 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
         << "      expansion). Outputs: recall,qps,dist_comps,hops,layers_per_hop,\n"
         << "      io_submits,io_dedup_saved,ml_block_reads,ml_dynamic_hit_rate,\n"
         << "      ml_static_hit_rate,ml_overall_hit_rate,rerank_io_submits,ml_static_hits.\n"
-        << "  [--ml_cache_bytes 33554432] (per thread)\n"
-        << "  [--ml_cache_total_bytes N] (split across threads) [--ml_cache_policy fifo|lru]\n"
-        << "  [--ml_cache_auto 1]        with --per_query_cache, treat --ml_cache_bytes as an\n"
+        << "  [--ml_cache_total_bytes 8388608] (split across threads) [--ml_cache_policy fifo|lru]\n"
+        << "  [--ml_cache_auto 1]        with --per_query_cache, treat the worker share as an\n"
         << "                             upper bound and grow to the per-query working set\n"
         << "  [--skip_extra_level_io 0]  (deprecated; accepted for compatibility, no effect)\n"
         << "  [--rabitq_centroids <path> --rabitq_cids <path>]  re-quantize against a finer centroid set\n"
@@ -296,6 +311,8 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
   }
   ml_pipeline_mode = has_ml && use_pipeline;
   compare_mode = has_ml && !use_pipeline;
+  if (filter_mode.empty())
+    filter_mode = ml_pipeline_mode ? "auto" : "legacy";
   const bool navigation_route =
       ml_pipeline_mode && (filter_mode == "graph" || filter_mode == "auto");
   // Keep non-graph routes compatible unless navigation was explicitly requested.
@@ -342,8 +359,13 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
     std::cerr << "ERROR: --threads > 1 requires multi-level pipeline mode\n";
     return false;
   }
-  if (state.has_ml_cache_total_bytes)
-    ml_cache_bytes = ml_cache_total_bytes / search_threads;
+  // An explicit process total takes precedence over the per-worker budget.
+  if (!state.has_ml_cache_total_bytes && state.legacy_worker_bytes) {
+    if (*state.legacy_worker_bytes > std::numeric_limits<size_t>::max() / search_threads)
+      throw std::invalid_argument("dynamic cache total exceeds size_t");
+    ml_cache_total_bytes = *state.legacy_worker_bytes * search_threads;
+  }
+  ml_cache_bytes = ml_cache_total_bytes / search_threads;
   if (filter_mode == "legacy")
     selected_filter_mode = FilterMode::Legacy;
   else if (filter_mode == "graph")
@@ -375,11 +397,9 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
     std::cerr << "ERROR: rerank_num must be 0 or >=k\n";
     return false;
   }
-  if (!std::isfinite(recall_stop) || recall_stop < 0 || recall_stop > 1 ||
-      (recall_stop && gt_file.empty()) || (single_efs && !efs_list.empty()) ||
-      ((!efs_list.empty() || recall_stop || !quant_checkpoint.empty()) && !ml_pipeline_mode)) {
-    std::cerr
-        << "ERROR: sweep/checkpoint requires ML pipeline, exclusive ef controls, and recall stop in [0,1] with GT\n";
+  if ((single_efs && !efs_list.empty()) ||
+      ((!efs_list.empty() || !quant_checkpoint.empty()) && !ml_pipeline_mode)) {
+    std::cerr << "ERROR: sweep/checkpoint requires ML pipeline and exclusive ef controls\n";
     return false;
   }
   if (!state.has_rerank_policy &&
@@ -439,6 +459,17 @@ bool DiskSearchOptions::NormalizeAndValidate(const SearchOptionState &state) {
     std::cerr
         << "ERROR: conflicting candidate budget, prescreen without bounds, or invalid bound budget\n";
     return false;
+  }
+  if (static_cache_init != "equal" && static_cache_init != "landing")
+    throw std::invalid_argument("static_cache_init must be equal or landing");
+  if ((static_cache_init == "landing") != !static_cache_landing.empty())
+    throw std::invalid_argument("only landing initialization requires --static_cache_landing");
+  if (!static_cache_pages.empty()) {
+    if (!ml_pipeline_mode || !static_cache_budget_bytes)
+      throw std::invalid_argument(
+          "ranked pages require the ML pipeline and a positive static cache budget");
+  } else if (state.page_options) {
+    throw std::invalid_argument("page cache controls require --static_cache_pages");
   }
   if (io_budget_total && (!ml_pipeline_mode || filter_mode == "legacy")) {
     std::cerr

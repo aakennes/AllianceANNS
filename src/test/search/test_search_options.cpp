@@ -40,8 +40,19 @@ int main() {
           defaults.rerank_float_refine && defaults.rerank_candidate_factor == 2 &&
           defaults.rerank_bound_prescreen && defaults.rerank_beam_width == 8);
 
-    Check(defaults.entry_samples == 256 && defaults.entry_count == 4 &&
-          defaults.entry_sampling == "guided" && defaults.navigation_file.empty());
+    Check(defaults.filter_mode == "auto" && !defaults.prefilter_threshold &&
+          defaults.entry_sampling == "range" && defaults.navigation_file == "navigation.bin");
+    benchmark::DiskSearchOptions legacy;
+    Check(Parse({"--filter_mode", "legacy"}, legacy));
+    Check(legacy.entry_sampling == "guided" && legacy.navigation_file.empty());
+
+    benchmark::DiskSearchOptions shared, historical, disabled;
+    Check(Parse({"--threads", "16", "--ml_cache_total_bytes", "8388608"}, shared));
+    Check(shared.ml_cache_bytes == 524288);
+    Check(Parse({"--threads", "16", "--ml_cache_bytes", "524288"}, historical));
+    Check(historical.ml_cache_total_bytes == 8388608);
+    Check(Parse({"--ml_cache_bytes", "1024", "--ml_cache_total_bytes", "0"}, disabled));
+    Check(disabled.ml_cache_bytes == 0);
 
     benchmark::DiskSearchOptions explicit_guided;
     Check(Parse({"--entry_sampling", "guided"}, explicit_guided));
@@ -59,7 +70,7 @@ int main() {
       Check(!Parse(args, bad));
     }
     benchmark::DiskSearchOptions off;
-    Check(Parse({"--entry_samples", "0"}, off));
+    Check(Parse({"--entry_sampling", "guided", "--entry_samples", "0"}, off));
   }
   for (const auto *route : {"graph", "auto"}) {
     benchmark::DiskSearchOptions defaults;
@@ -251,7 +262,6 @@ int main() {
                            "--rerank_reuse_estimates",
                            "--quant_checkpoint",
                            "--efs_list",
-                           "--recall_stop",
                            "--rerank_batch_blocks",
                            "--efs",
                            "--query_limit",

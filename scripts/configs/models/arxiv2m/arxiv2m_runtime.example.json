@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "profile_sha256": "c51f16d0bb2ff4b7f71f4c6c1f155540263d80269b15108563c034d861f6a8bb",
+  "profile_sha256": "43ca1353a1c3263a60b8de24fc224257794cba91f81a13ae58c0832962958d84",
   "lock_paths": [
     "/absolute/path/to/arxiv2m/formal.lock"
   ],

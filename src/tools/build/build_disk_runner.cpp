@@ -11,7 +11,6 @@ namespace benchmark {
 
 int RunDiskBuild(const DiskBuildOptions &options) {
   options.Print();
-  alliance::ParseWindowAnchor(options.win_anchor);
   if (options.rabitq_bits != 1 && options.rabitq_bits != 2 && options.rabitq_bits != 3 &&
       options.rabitq_bits != 4 && options.rabitq_bits != 8)
     throw std::runtime_error("--rabitq_bits must be 1, 2, 3, 4, or 8 (got " +

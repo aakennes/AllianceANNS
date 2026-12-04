@@ -14,7 +14,7 @@ def config():
     return dict(efs=[7,20], quantization_fingerprint='123', workloads={'p1': {'query_rng':'/range','gt_file':'/gt'}},
                 parameters={'navigation_file':'/navigation','per_query_cache':True,'rerank_policy':'error_bound'},
                 threads=[1], cpu_sets={'1':[3]}, binary='/frozen', repeats=3, aggregate='median',
-                memory_max_bytes=1073741824, timeout_seconds=1, environment={}, summary_recall_stop=.995)
+                memory_max_bytes=1073741824, timeout_seconds=1, environment={})
 
 
 def log():

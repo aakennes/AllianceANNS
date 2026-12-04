@@ -16,11 +16,9 @@ std::unique_ptr<DiskIndex> CreateFreshIndex(const DiskBuildOptions &options,
   // Attribute validation/loading must finish before the constructor opens graph
   // output. A prefix build accepts a full-length attribute file as before.
   const auto attributes = LoadBuildAttributes(options, input.count);
-  const size_t enum_threshold = options.enum_thresh > 0 ? options.enum_thresh : 2048;
-  const auto anchor = alliance::ParseWindowAnchor(options.win_anchor);
-  auto index = std::make_unique<DiskIndex>(
-      input.count, input.dim, options.m, options.efc, options.space, options.graph_file, options.o,
-      options.wp, !options.wp_explicit, enum_threshold, options.node_page_bytes, anchor);
+  auto index =
+      std::make_unique<DiskIndex>(input.count, input.dim, options.m, options.efc, options.space,
+                                  options.graph_file, options.o, options.node_page_bytes);
   index->build_config_ = ResolveBuildConfig(options);
 
   if (!options.centroids.empty() && !options.cids.empty()) {
@@ -37,17 +35,16 @@ std::unique_ptr<DiskIndex> CreateFreshIndex(const DiskBuildOptions &options,
 std::unique_ptr<DiskIndex> LoadCheckpointIndex(const DiskBuildOptions &options) {
   auto index =
       std::make_unique<DiskIndex>(options.graph_file, options.checkpoint_meta, options.space);
-  index->enum_threshold_ = options.enum_thresh > 0 ? options.enum_thresh : 2048;
+  // The checkpoint stores one candidate width. Supply --efc on resume if
+  // the upper layers require a different width.
+  if (options.efc_explicit)
+    index->efc_ = options.efc;
+  if (index->efc_ < index->M_)
+    throw std::runtime_error("checkpoint requires --efc >= M");
+  std::cout << "Resume efc=" << index->efc_ << "\n";
   // Reapply tuning while retaining persisted LeftStream geometry. The ladder
   // and anchor describe already-written layers and cannot change on resume.
   index->build_config_ = ResolveBuildConfig(options, &index->build_config_);
-  const auto anchor = alliance::ParseWindowAnchor(options.win_anchor);
-  if (index->win_anchor_ != anchor)
-    throw std::runtime_error(
-        "--win_anchor " + options.win_anchor + " disagrees with the checkpoint's " +
-        alliance::WindowAnchorName(index->win_anchor_) + " anchor; layers 0.." +
-        std::to_string(index->last_completed_layer_) +
-        " were built against that ladder. Pass the original --win_anchor or rebuild.");
   return index;
 }
 

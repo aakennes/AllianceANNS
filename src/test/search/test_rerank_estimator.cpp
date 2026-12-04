@@ -69,7 +69,7 @@ public:
 struct Fixture {
   TemporaryGraph file;
   Index index;
-  Fixture() : index(1, kDim, 1, 1, "l2", file.path, 4, 0, false, 64) {
+  Fixture() : index(1, kDim, 1, 1, "l2", file.path, 4) {
     index.padded_dim_ = kDim;
     index.maxC_ = 2;
     index.rotator_ = new IdentityRotator;

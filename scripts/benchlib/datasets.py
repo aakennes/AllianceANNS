@@ -1,22 +1,35 @@
-"""Dataset adapters for the in-tree alliance-formal-v1 executable.
+"""Dataset profiles for the in-tree alliance-formal-v1 executable.
 
 Dataset profiles describe geometry and protocol, runtime bindings identify files.
-Historical CaseLaw remains on its unchanged, separately validated adapter.
 """
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
 
-from .protocol import merge, read_json
 from .spec import digest_file, require
 
 PROTOCOL = "alliance-formal-v1"
 
 
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def merge(base, override):
+    result = deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge(result[key], value)
+        else:
+            result[key] = deepcopy(value)
+    return result
+
+
 def build_experiment(config_path, bindings_path, workloads=None, algorithms=None, policies=None):
     profile, bindings = read_json(config_path), read_json(bindings_path)
     require(profile.get("schema_version") == 3 and profile.get("native_protocol") == PROTOCOL,
-            "unsupported in-tree benchmark profile")
+            "expected a schema-v3 alliance-formal-v1 profile")
     require(bindings.get("schema_version") == 1 and bindings.get("profile_sha256") == digest_file(config_path),
             "runtime bindings do not pin this dataset profile")
     require(not algorithms or set(algorithms) == {"allianceann"}, "in-tree native adapter supports AllianceANN")
@@ -74,16 +87,18 @@ def build_experiment(config_path, bindings_path, workloads=None, algorithms=None
                 "gt_file": paths["gt"], "space": p["metric"], "k": p["k"], "pipeline": 1, "threads": 1,
                 "beam_width": p["beam"], "rerank_beam_width": p["rerank_beam"],
                 "rerank_batch_blocks": p["rerank_batch_blocks"], "rerank_warm_blocks": 0,
-                "filter_mode": p["routing"]["filter_mode"], "prefilter_threshold": p["routing"]["prefilter_threshold"],
+                "filter_mode": p["routing"]["filter_mode"],
                 "top_layer_postfilter": int(p["routing"]["top_layer_postfilter"]),
                 "entry_sampling": p["entry"]["sampling"], "entry_samples": p["entry"]["samples"],
                 "entry_count": p["entry"]["count"], "rabitq_bits": p["bits"], "packed_rabitq": 1,
-                "ml_cache_bytes": p["cache"]["dynamic_bytes"], "ml_cache_policy": "fifo",
+                "ml_cache_total_bytes": p["cache"]["dynamic_bytes"], "ml_cache_policy": "fifo",
                 "ml_cache_auto": int(p["cache"]["auto_size"]),
                 "rerank_policy": "error_bound", "rerank_candidate_factor": 2,
                 "rerank_bound_prescreen": 1, "rerank_bound_rank_factor": 1,
                 "rerank_float_refine": 1, "rerank_reuse_estimates": 0,
                 "memory_budget_bytes": 0, "query_limit": p["queries"], "efs_list": ",".join(map(str, efs))}
+        if p["routing"].get("prefilter_threshold") is not None:
+            args["prefilter_threshold"] = p["routing"]["prefilter_threshold"]
         if navigation:
             args.update(navigation_file=paths["navigation"], navigation_ef=navigation["ef"],
                         navigation_budget=navigation["budget"], navigation_count=navigation["count"],
@@ -151,10 +166,3 @@ def build_experiment(config_path, bindings_path, workloads=None, algorithms=None
                 production_inputs_checked=False)
     spec["id"] = profile["dataset"] + "-" + hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:20]
     return spec
-
-
-def dispatch(config_path, bindings_path, workloads=None, algorithms=None, policies=None):
-    if read_json(config_path).get("schema_version") == 3:
-        return build_experiment(config_path, bindings_path, workloads, algorithms, policies)
-    from .caselaw import build_experiment as historical
-    return historical(config_path, bindings_path, workloads, algorithms, policies)

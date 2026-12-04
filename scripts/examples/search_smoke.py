@@ -91,16 +91,16 @@ def run(a):
     bindir, root = a.bin.resolve(), a.fixture.resolve()
     reports = {}
     for name, dim, wp, nc, static, memory, warmup, per_query, auto in [
-            ('arxiv2m',384,5,256,480*MIB,'whole_process',1,1,1),
-            ('laion10m',512,6,128,196*MIB,'phase',0,0,0)]:
+            ('arxiv2m',384,0,256,480*MIB,'whole_process',1,1,1),
+            ('laion10m',512,0,128,196*MIB,'phase',0,0,0)]:
         job = root/name; output = job/a.tag
         assert not output.exists(), 'do not overwrite measured fixture points'
-        mode = 'auto' if name == 'arxiv2m' else 'graph'
+        mode = 'auto'
         # Sidecar preparation uses structural routing; no ANN warmup queries.
         landing = job/('landing_'+a.tag+'.bin')
         call(job, 'landing_'+a.tag, [bindir/'alliance_collect_landing', '--graph_file',job/'graph.bin',
              '--meta_file',job/'meta.bin','--query_rng',job/'ranges.bin','--out_file',landing,
-             '--report_file',job/('landing_'+a.tag+'.json'),'--space','ip','--filter_mode',mode])
+             '--report_file',job/('landing_'+a.tag+'.json'),'--space','ip','--filter_mode',mode,'--prefilter_threshold',256])
         prefix=job/('static_'+a.tag)
         call(job,'static_'+a.tag,[bindir/'alliance_prepare_static_cache','--graph_file',job/'graph.bin',
              '--meta_file',job/'meta.bin','--ml_graph_file',job/'ml_graph.bin','--ml_meta_file',job/'ml_graph.bin.layout',
@@ -110,8 +110,8 @@ def run(a):
              '--query_vec',job/'query.fvecs','--query_rng',job/'ranges.bin','--gt_file',job/'gt.ivecs',
              '--space','ip','--rabitq_bits',3,'--packed_rabitq',1,'--pipeline',1,'--threads',1,
              '--k',10,'--beam_width',8,'--rerank_policy','error_bound',
-             '--ml_cache_bytes',8*MIB,'--ml_cache_policy','fifo','--ml_cache_auto',auto,
-             '--filter_mode',mode,'--prefilter_threshold',8192,'--top_layer_postfilter',1 if name=='arxiv2m' else 0,
+             '--ml_cache_total_bytes',8*MIB,'--ml_cache_policy','fifo','--ml_cache_auto',auto,
+             '--filter_mode',mode,'--prefilter_threshold',256,'--top_layer_postfilter',1 if name=='arxiv2m' else 0,
              '--rerank_beam_width',64 if name=='arxiv2m' else 8,
              '--rerank_batch_blocks',64 if name=='arxiv2m' else 8,'--rerank_candidate_factor',2,
              '--rerank_bound_prescreen',1,'--efs_list','16,64,256']

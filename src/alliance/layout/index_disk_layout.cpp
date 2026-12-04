@@ -23,6 +23,7 @@ void AllianceIndexDisk<att_t, vec_t>::LoadMultiLevelLayout(const std::string &gr
                                                            DynamicBlockCache::EvictPolicy policy) {
   // Navigation ranks and group ownership belong to the loaded layout.
   ClearNavigation();
+  adaptive_pages_ = AdaptivePages{};
   ml_layout_loaded_ = false;
   if (ml_fd_ >= 0) {
     ::close(ml_fd_);

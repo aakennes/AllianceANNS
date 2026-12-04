@@ -8,18 +8,17 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from benchlib.datasets import dispatch as build_experiment
+from benchlib.datasets import build_experiment
 from benchlib.spec import fingerprint_inputs, validate_spec
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    directory = Path(__file__).resolve().parent
-    parser.add_argument("--config", type=Path, default=directory / "configs/caselaw/profiles.json")
-    parser.add_argument("--bindings", type=Path, default=directory / "configs/caselaw/runtime.json")
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--bindings", type=Path, required=True)
     parser.add_argument("--workload", choices=("origin", "mixed", "p1", "p4", "p7", "p10"), action="append")
-    parser.add_argument("--algorithm", choices=("allianceann", "pipewow", "pipeannfilter"), action="append")
-    parser.add_argument("--cache-policy", choices=("landing", "equal", "native", "off"), action="append")
+    parser.add_argument("--algorithm", choices=("allianceann",), action="append")
+    parser.add_argument("--cache-policy", choices=("landing", "equal", "off"), action="append")
     parser.add_argument("--job", type=Path, help="New output directory for --run, existing directory for --resume")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="Print commands and bindings without opening inputs (default)")

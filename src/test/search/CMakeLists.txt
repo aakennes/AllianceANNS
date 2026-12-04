@@ -7,6 +7,7 @@ alliance_cpp_test(test_search_options "unit;search;cli"
         ${PROJECT_SOURCE_DIR}/src/tools/search/search_disk_options.cpp
         ${PROJECT_SOURCE_DIR}/src/tools/search/search_preparation.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    alliance_cpp_test(test_adaptive_pages "linux;regression;search")
     foreach(target test_multilevel_search test_prefilter test_rerank_estimator test_search_worker test_cache_contract)
         alliance_cpp_test(${target} "linux;regression;search")
     endforeach()

@@ -1,3 +1,4 @@
+#include "../support/window_fixture.hpp"
 #include "index/index_disk.hpp"
 #include "shuffle/layout.hpp"
 #include <algorithm>
@@ -147,7 +148,7 @@ int main() {
   WriteVecs(ci, cids, 1);
   for (const std::string space : {"l2", "ip"}) {
     const auto graph = (dir / (space + ".graph")).string(), ml = (dir / (space + ".ml")).string();
-    Index idx(n, d, 8, 24, space, graph, 4, 4, false);
+    Index idx(n, d, 8, 24, space, graph, 4, alliance::test::BottomWindows(n, 4, 4));
     idx.curvec_num_ = n;
     idx.InitRaBitQ(cf, ci, space);
     idx.Build(base.data(), attrs.data(), n, 1);
@@ -197,6 +198,18 @@ int main() {
       result.resize(std::min(want, result.size()));
       return result;
     };
+    // Each attribute occurs three times. The two ranges contain 4095 and
+    // 4098 rows, straddling sqrt(2048 * 8192) in the stored ladder.
+    ctx.filter_mode = Mode::Auto;
+    ctx.prefilter_threshold.reset();
+    ResetMultiLevelMetrics(idx);
+    idx.searchKNNMultiLevelPipeline(query.data(), 25, k, attr_range<int>{0, 1364}, &ctx);
+    Check(idx.metric_prefilter_queries_ == 1 && idx.metric_filter_graph_queries_ == 0 &&
+              idx.metric_ml_io_submits_ == 0, "logical L0 must skip graph traversal");
+    idx.searchKNNMultiLevelPipeline(query.data(), 25, k, attr_range<int>{0, 1365}, &ctx);
+    Check(idx.metric_prefilter_queries_ == 1 && idx.metric_filter_graph_queries_ == 1,
+          "L1 must retain graph traversal");
+
     // Query, traversal and rerank are separate translation units. One worker
     // scope must collect all three without early or duplicate publication.
     ResetMultiLevelMetrics(idx);
@@ -339,7 +352,7 @@ int main() {
                 .empty(),
             "k=0");
       Check(idx.metric_ml_rerank_io_submits_ == reads, "empty query performed IO");
-      // S=93 exactly: threshold is inclusive and unrelated to graph windows.
+      // An explicit cutoff includes equality and overrides the window rule.
       ctx.filter_mode = Mode::Auto;
       ctx.prefilter_threshold = 93;
       ctx.prefilter_rerank = 31;

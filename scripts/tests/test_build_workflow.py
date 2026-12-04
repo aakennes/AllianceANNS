@@ -22,6 +22,16 @@ spec.loader.exec_module(runner)
 
 
 class BuildWorkflow(unittest.TestCase):
+    def test_ef_priority_without_nondefault_k_fallback(self):
+        key = 'allianceann/origin/k25'
+        settings = dict(ef_profiles={key: [25]}, fallback_efs={'10': [10]})
+        self.assertEqual(runner.select_efs([30], settings, key, 25), [30])
+        self.assertEqual(runner.select_efs(None, settings, key, 25), [25])
+        self.assertEqual(runner.select_efs(None, settings, 'other', 10), [10])
+        with self.assertRaisesRegex(ValueError, 'No EF sequence'):
+            runner.select_efs(None, settings, 'other', 25)
+
+
     def test_shuffle_unlimited_scope_and_rss_resets(self):
         self.assertEqual(scope_memory_properties(None), ['-p', 'MemoryMax=infinity'])
         self.assertIn('MemorySwapMax=0', scope_memory_properties(600 << 20))
@@ -89,8 +99,7 @@ class BuildWorkflow(unittest.TestCase):
                                quant_checkpoint='checkpoint', memory_max_bytes=1 << 30)
                 query = dict(query_vec='queries', query_rng='ranges', gt={'10': 'gt'}, layout='cache')
                 settings = dict(allianceann=section, queries={'p4': {'allianceann': query}},
-                                threads=16, ef_profiles={}, fallback_efs={'10': [10]},
-                                recall_stop=.995, rerank_policy='error_bound')
+                                threads=16, ef_profiles={}, fallback_efs={'10': [10]}, rerank_policy='error_bound')
                 config = dict(dataset='arxiv2m', paths={'result_root': str(root / 'results')},
                               search=settings)
                 args = argparse.Namespace(algorithm='allianceann', workload='p4', k=10,
@@ -103,6 +112,19 @@ class BuildWorkflow(unittest.TestCase):
                         patch.object(runner, 'run_command', return_value=('log', 12)) as run, \
                         patch.object(runner, 'parse_alliance', side_effect=[[r] for r in measured]):
                     runner.search(context)
+                with patch.object(runner, 'check_binary'), patch.object(runner, 'existing'), \
+                        patch.object(runner, 'run_command') as collision:
+                    with self.assertRaisesRegex(ValueError, 'fresh result path'):
+                        runner.search(context)
+                    collision.assert_not_called()
+                context = runner.Context((args, config, out.with_name('incomplete')))
+                context[2].mkdir()
+                args.efs = [10, 20]
+                with patch.object(runner, 'check_binary'), patch.object(runner, 'existing'), \
+                        patch.object(runner, 'run_command', return_value=('log', 12)), \
+                        patch.object(runner, 'parse_alliance', return_value=[dict(efs=10, unique_recall=1)]):
+                    with self.assertRaisesRegex(ValueError, 'full requested EF sequence'):
+                        runner.search(context)
                 self.assertEqual(run.call_count, 3)
                 command, name = run.call_args_list[0][0][:2]
                 self.assertEqual(command[:4], ['taskset', '-c', '1-16', 'search'])
@@ -117,7 +139,7 @@ class BuildWorkflow(unittest.TestCase):
                     self.assertEqual(command[command.index('--efs') + 1], '10')
                     self.assertNotIn('--quant_checkpoint', command)
                     self.assertEqual(environment, dict(FINAL_QUANT_CHECKPOINT='checkpoint',
-                        FINAL_EFS='10', FINAL_RECALL_STOP='0.995'))
+                        FINAL_EFS='10'))
                 csv_path = next((root / 'results').rglob('*.csv'))
                 with csv_path.open(encoding='utf-8-sig', newline='') as source:
                     rows = list(csv.DictReader(source))
@@ -181,6 +203,66 @@ class BuildWorkflow(unittest.TestCase):
             self.assertFalse((out / 'index.json').exists())
             for path in artifacts:
                 self.assertEqual(path.read_bytes(), b'resume evidence')
+
+    def test_page_cache_workload_binding(self):
+        manifest = dict(static_pages='pages', static_budget_bytes=40960,
+                        cache_workload='origin', landing_file='origin.bin')
+        with patch.object(runner, 'existing'):
+            params = {}
+            runner.bind_page_cache(params, {}, manifest, 'p10')
+            self.assertEqual(params['static_cache_init'], 'equal')
+            self.assertEqual(params['static_cache_batch'], 512)
+            self.assertNotIn('static_cache_landing', params)
+            runner.bind_page_cache(params, dict(init='landing', batch=0), manifest, 'origin')
+            self.assertEqual(params['static_cache_landing'], 'origin.bin')
+            self.assertEqual(params['static_cache_batch'], 0)
+            for settings in (dict(init='landing'), dict(batch=-1), dict(batch=True), dict(init='other')):
+                with self.assertRaises(ValueError):
+                    runner.bind_page_cache({}, settings, manifest, 'p10')
+            with self.assertRaises(ValueError):
+                runner.bind_page_cache({}, dict(batch=1), dict(cache_workload='origin'), 'origin')
+
+    def test_shuffle_partition_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner.save(root / 'dataset.json', dict(dataset='fixture', paths={}, memory_max_bytes=1 << 30))
+            runner.save(root / 'queries.json', dict(workloads={'origin': {}}))
+            centers = root / 'centers.fvecs'
+            centers.write_bytes(((1).to_bytes(4, 'little') + bytes(4)) * 3)
+            ids = root / 'ids.ivecs'
+            ids.write_bytes((1).to_bytes(4, 'little') + bytes(4))
+            runner.save(root / 'search.json', dict(parameters=dict(
+                rabitq_cids=str(ids), rabitq_centroids=str(centers))))
+
+            def resolve(**params):
+                runner.save(root / 'shuffle.json', dict(parameters=params))
+                config = runner.load_config(root, 'shuffle', 'origin')
+                return runner.packing_parameters(config['shuffle'])
+
+            shared = resolve()
+            self.assertEqual((shared['cids'], shared['nlist']), (str(ids), 3))
+            centers.unlink()
+            separate = resolve(cids=str(ids), nlist=4)
+            self.assertEqual((separate['cids'], separate['nlist']), (str(ids), 4))
+            self.assertNotIn('cids', resolve(nlist=1))
+
+    def test_shuffle_budget_and_shared_centers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            centers = Path(directory) / 'centers.fvecs'
+            row = (2).to_bytes(4, 'little') + bytes(8)
+            centers.write_bytes(row * 3)
+            section = dict(parameters={}, shared_centroids=centers, memory_max_bytes=1 << 30)
+            self.assertEqual(runner.packing_parameters(section),
+                             dict(nlist=3, shuffle_storage='auto', shuffle_memory_mib=1024))
+            section.update(memory_max_bytes=None, parameters=dict(shuffle_storage='external'))
+            with self.assertRaisesRegex(ValueError, 'requires shuffle_memory_mib'):
+                runner.packing_parameters(section)
+            section['parameters']['shuffle_memory_mib'] = 600
+            self.assertEqual(runner.packing_parameters(section)['shuffle_storage'], 'external')
+            for invalid in (b'', row[:-1], row * 257, row + bytes(len(row))):
+                centers.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    runner.packing_parameters(section)
 
     def test_shuffle_manifest_is_independent_and_cache_follows_receipt(self):
         with tempfile.TemporaryDirectory() as directory:

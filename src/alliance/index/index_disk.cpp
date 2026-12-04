@@ -11,11 +11,23 @@ namespace alliance {
 template <typename att_t, typename vec_t>
 AllianceIndexDisk<att_t, vec_t>::AllianceIndexDisk(size_t max_elements, size_t vec_d, size_t M,
                                                    size_t efc, std::string space_name,
-                                                   std::string graph_file_path, size_t o, size_t wp,
-                                                   bool auto_raise_wp, size_t enum_threshold,
-                                                   size_t node_page_bytes, WindowAnchor win_anchor)
-    : max_elements_(max_elements), vec_d_(vec_d), wp_(wp), o_(o), M_(M), efc_(efc),
-      enum_threshold_(enum_threshold), win_anchor_(win_anchor) {
+                                                   std::string graph_file_path, size_t o,
+                                                   size_t node_page_bytes)
+    : AllianceIndexDisk(max_elements, vec_d, M, efc, space_name, graph_file_path, o,
+                        BuildWindowLadder(max_elements, o, M), node_page_bytes) {
+}
+
+template <typename att_t, typename vec_t>
+AllianceIndexDisk<att_t, vec_t>::AllianceIndexDisk(size_t max_elements, size_t vec_d, size_t M,
+                                                   size_t efc, std::string space_name,
+                                                   std::string graph_file_path, size_t o,
+                                                   WindowLadder ladder, size_t node_page_bytes)
+    : max_elements_(max_elements), vec_d_(vec_d), wp_(ladder.wp), o_(o), M_(M), efc_(efc),
+      win_anchor_(ladder.anchor) {
+  if (wp_ >= ladder.window_size.size() || ladder.window_size.front() == 0 ||
+      !std::is_sorted(ladder.window_size.begin(), ladder.window_size.end()))
+    throw std::invalid_argument("invalid rank windows");
+  window_size_ = std::move(ladder.window_size);
   detail::ScopeExit failed_construction([this]() noexcept { ReleaseOwnedResources(); });
   if (space_name == "l2") {
     space_ = new alliance::L2Space(vec_d_);
@@ -26,28 +38,6 @@ AllianceIndexDisk<att_t, vec_t>::AllianceIndexDisk(size_t max_elements, size_t v
   }
   fstdistfunc_ = space_->get_dist_func();
   dist_func_param_ = space_->get_dist_func_param();
-
-  {
-    const WindowLadder ladder =
-        BuildWindowLadder(max_elements_, o_, wp_, enum_threshold_, M_, win_anchor_, auto_raise_wp);
-    if (ladder.wp_raised) {
-      std::cout << "auto_raise_wp is true. to cover all unique values, increased wp_ to "
-                << ladder.wp;
-      if (win_anchor_ == WindowAnchor::kTop) {
-        std::cout << " (reverse-solved from enum_thresh=" << enum_threshold_
-                  << ": layer 0 window is " << ladder.base << ")";
-      }
-      std::cout << std::endl;
-    }
-    if (ladder.base_clamped) {
-      std::cout
-          << "WARNING: win_anchor=top derived a layer-0 window of ceil(n/o^wp) < max(M+1,64) for n="
-          << max_elements_ << ", o=" << o_ << ", wp=" << wp_ << "; raised it to " << ladder.base
-          << ". The upper windows now collide at n -- lower wp or raise n." << std::endl;
-    }
-    wp_ = ladder.wp;
-    window_size_ = ladder.window_size;
-  }
 
   const auto storage =
       disk_build::PlanNodeStorage(wp_, M_, vec_d_ * sizeof(vec_t), node_page_bytes);
