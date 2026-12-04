@@ -1,32 +1,37 @@
 # Benchmarking
 
-Use `scripts/search.sh` for an ordinary dataset sweep and `scripts/benchmark.py` for a reproducible measurement with pinned inputs, a runtime binding and independent result verification.
+Use [search.sh](../scripts/search.sh) for dataset sweeps, multithreaded search or batch updates to ranked cache pages. Use [benchmark.py](../scripts/benchmark.py) for single-threaded measurements with pinned inputs, an AIO observer and independent result verification.
 
-## Run a formal profile
+## Configuration
 
-All datasets use the same schema-v3 AllianceANN profile and runtime binding. Start with the [example configuration](../scripts/configs/models/README.md). Set the dataset name, input formats and geometry in the profile, then pin its SHA-256 in the binding.
+Copy the [Arxiv2M profile](../scripts/configs/models/arxiv2m/arxiv2m_observer.json) and [runtime binding](../scripts/configs/models/arxiv2m/arxiv2m_runtime.example.json). The profile defines the workload protocol, memory limits, warmup and repetitions. The binding pins the profile, binary and input files by SHA-256 and supplies the EF list and quantization fingerprint for each curve. Replace the example paths and hashes.
 
-Supply a local profile and runtime binding containing the binary and input identities, workload, index, quantization source, memory and cache settings, EF grid and repetition policy. Use a new job directory. The planner accepts AllianceANN profiles only. Archived schema-v2 command manifests cannot be used as new profiles.
+For a formal curve with static caching, bind `ml_meta` to a fixed node layout prepared for the curve's workload, cache policy and budget. The [Shuffle guide](usage.md#shuffle) describes `cache_format: "nodes"`. The formal runner does not consume the ranked page files produced by the ordinary Arxiv2M example.
+
+## Run a benchmark
+
+From the repository root, set `PROFILE` and `BINDINGS` to your edited files and `JOB` to a new directory path.
 
 ```bash
-python3 scripts/benchmark.py --config "$PROFILE" --bindings "$BINDINGS" --plan
-python3 scripts/benchmark.py --config "$PROFILE" --bindings "$BINDINGS" --validate
-python3 scripts/benchmark.py --config "$PROFILE" --bindings "$BINDINGS" --run --job "$JOB"
+bench=(python3 scripts/benchmark.py --config "$PROFILE" --bindings "$BINDINGS")
+"${bench[@]}" --plan
+"${bench[@]}" --validate
+"${bench[@]}" --run --job "$JOB"
 ```
 
-The native formal runner is single-threaded. Its batch timer includes the accepted-AIO observer. Result validation, raw-result writes and independent replay occur outside the timed batch. Preserve the profile, hashes, raw evidence and verified summary together.
+Planning previews the commands. Validation checks the input hashes without issuing queries. After an interruption, use `"${bench[@]}" --resume --job "$JOB"` with the original configuration. It can verify or export saved measurements and start unsent curves. It never repeats a curve already sent for execution.
 
-## Compare results
+## Measurement protocol
 
-| Measurement | What to record |
+| Metric | Interpretation |
 | --- | --- |
-| Recall@k | Compare unique returned IDs against GT for the same queries, range predicates, metric and k. Check range violations, duplicates and short results. |
-| QPS and latency | Batch QPS is query count divided by elapsed batch time. Report thread count, repetitions and aggregation. Derive latency percentiles from query times. |
-| I/O per query | Report expansion and rerank requests separately alongside their sum. A 4 KiB equivalent is requested bytes divided by 4096. With 4 KiB neighbor and 8 KiB vector pages, one vector request contributes two equivalents. |
-| Memory | Report search RSS, loading peak, static and dynamic cache budgets and the scope of any hard limit. A cgroup peak includes charged file cache. |
+| Recall@k | Compare unique result IDs with ground truth for the same query and range. Check duplicates, range violations and short results. |
+| QPS and latency | QPS divides query count by batch time, including the AIO observer. Validation, result writes and replay run outside the timer. Latency percentiles use per-query times. |
+| I/O per query | Record expansion and rerank requests separately. For 4 KiB equivalents, divide requested bytes by 4096. One 8 KiB request counts as two equivalents. |
+| Memory | Report loading peak, search RSS, cache budgets and the scope of the limit. A cgroup peak includes charged file cache. |
 
-Hold navigation, beams, workload order, cache clearing and warmup policy fixed for a layout comparison. Ordinary repeated sweeps aggregate metrics by median. For a formal profile that ranks repeats by QPS, aggregate all paired metrics over the same retained repeats. With one run per point, report the individual value.
+The example validates five repeats per EF, ranks them by QPS and averages every metric over the same middle three. Its P95 is the mean of those three batch P95s. Keep navigation, beams, query order, warmup and cache clearing fixed when comparing layouts.
 
-For a deterministic shuffle comparison, hash all three outputs: the shuffled graph, its layout sidecar and the index metadata. Matching hashes establish layout equivalence for those inputs. Use the same search binary and EF grid on both layouts to compare measured performance.
+## Results
 
-[Dataset configuration](usage.md) · [Benchmark entry points](repository-layout.md)
+In `$JOB/aggregate_export/`, `summary.csv` contains one row per point and `allianceann_raw.csv` records each measured repeat. Use `trim_decisions.json` to identify retained repeats, `verification.json` to check validation and `export_manifest.json` to verify file hashes.
