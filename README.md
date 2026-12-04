@@ -4,11 +4,37 @@ Range-filtering approximate nearest neighbor search (RFANNS) retrieves the vecto
 
 AllianceANN comprises three key components. First, memory-budgeted graph construction builds hierarchical window graphs subject to a specified memory constraint. Second, an SSD layout exploits the observation that a search typically accesses only a few consecutive layers at each vertex, grouping neighbor lists from consecutive layers into SSD records. Third, range-aware record reordering identifies neighbor connections that recur across ranges within each layer group and uses them to reorganize vertex records on SSD pages, thereby improving I/O locality.
 
-[Paper appendix](docs/appendix.pdf) · [Dataset usage](docs/usage.md) · [Benchmarking](docs/benchmark.md) · [Repository layout](docs/repository-layout.md)
+[Paper appendix](docs/appendix.pdf) · [Dataset usage](docs/usage.md) · [Benchmarking](docs/benchmark.md) · [Repository layout](docs/repository-layout.md) · [Apache-2.0 license](LICENSE)
+
+## Requirements
+
+### System
+
+Build on the target x86-64 Linux machine. The default build enables AVX2 and uses native CPU optimizations. It requires a C++20 compiler with OpenMP, CMake 3.20 or later, Git, BLAS, libaio and the Boost.Interprocess headers.
+
+On Debian or Ubuntu, install the build dependencies and example tools with
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake git libopenblas-dev libaio-dev libboost-dev \
+    python3 python3-venv python3-pip time util-linux
+```
+
+Run the SSD examples on a filesystem that supports direct I/O. The quick start uses Bash, GNU time, `taskset` and a systemd user manager with the cgroup v2 memory controller delegated. Its build driver requests CPU IDs 1–32.
+
+### Python
+
+The quick start uses NumPy. Training centroids and assigning cluster IDs with `scripts/prepare/train_centroids.py` also requires CPU Faiss. Install both from [requirements.txt](requirements.txt) in a virtual environment.
+
+```bash
+git clone https://github.com/aakennes/AllianceANNS.git
+cd AllianceANNS
+python3 -m venv "$HOME/.venvs/allianceann"
+source "$HOME/.venvs/allianceann/bin/activate"
+python -m pip install -r requirements.txt
+```
 
 ## Build
-
-On Linux, install a C++20 compiler, CMake 3.20 or later, Git, OpenMP, BLAS, libaio and the Boost.Interprocess headers. The example uses Python 3, NumPy, `taskset`, GNU time and a user systemd manager with memory-controller delegation. Its fixture driver uses CPU affinity 1–32. Use a filesystem that supports direct I/O.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -44,4 +70,10 @@ index=(--graph_file "$d/graph.bin" --meta_file "$d/meta.bin"
     --rabitq_bits 3 --rabitq_centroids "$d/centroids.fvecs" --rabitq_cids "$d/cids.ivecs"
 ```
 
-The search prints recall, QPS and I/O for each EF. To run the layout regression tests, use `ctest --test-dir build -L layout --output-on-failure`. Some formal benchmark protocol tests require local dataset profiles. See the [benchmark guide](docs/benchmark.md) before comparing throughput or memory across runs.
+After build and shuffle, `$run/completion.json` reports `"status": "passed"`. Search prints Recall@10, QPS and I/O for EF 10, 20, 30, 50 and 100, followed by `search done`. Each EF should report `queries=32`, `duplicate_results=0` and `short_results=0`.
+
+## Run on your own dataset
+
+Start with the [Arxiv2M configuration templates](scripts/configs/models/README.md) and bind your vectors, attributes, query ranges and ground truth. Run `scripts/build.sh` to construct the graph and `scripts/shuffle.sh` to export its SSD layout. Prepare navigation for that layout with `alliance_prepare_navigation`. For the configuration-driven search, export the RaBitQ checkpoint with `alliance_prepare_quantization`, bind its fingerprint, then run `scripts/search.sh`. The [dataset guide](docs/usage.md) lists the inputs and stage commands.
+
+For layout regression tests, run `ctest --test-dir build -L layout --output-on-failure`. For formal measurements with pinned inputs, use `scripts/benchmark.py` and the [benchmark guide](docs/benchmark.md). Some protocol tests require local dataset profiles.
